@@ -1,0 +1,38 @@
+{
+  "name": "yt-niche-auto-bot",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Cute Motion YouTube Autopilot - automated original-character animation production for YouTube",
+  "type": "module",
+  "bin": {
+    "cutemotion": "./bin/cutemotion.js"
+  },
+  "scripts": {
+    "cli": "tsx src/cli/index.ts",
+    "render:studio": "remotion studio src/render/remotion/index.ts",
+    "render:still": "remotion still",
+    "build": "tsc -p tsconfig.json",
+    "test:db": "tsx src/db/selftest.ts"
+  },
+  "dependencies": {
+    "@remotion/bundler": "4.0.286",
+    "@remotion/cli": "4.0.286",
+    "@remotion/renderer": "4.0.286",
+    "better-sqlite3": "^11.7.0",
+    "commander": "^12.1.0",
+    "google-auth-library": "^9.15.0",
+    "googleapis": "^144.0.0",
+    "node-edge-tts": "^1.2.12",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "remotion": "4.0.286",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.12",
+    "@types/node": "^22.10.2",
+    "@types/react": "18.3.1",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}

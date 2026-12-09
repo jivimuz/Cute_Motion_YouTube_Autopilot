@@ -1,0 +1,91 @@
+import React from "react";
+import { interpolate, useCurrentFrame, spring, useVideoConfig } from "remotion";
+
+export type CharacterShape = "blob" | "bunny" | "dino" | "cloud" | "fruit";
+export type Expression = "neutral" | "happy" | "curious" | "surprised";
+
+export interface CharacterProps {
+  primary: string;
+  secondary: string;
+  shape: CharacterShape;
+  expression: Expression;
+  isSpeaking: boolean;
+  flip?: boolean;
+}
+
+/**
+ * A parametric, non-human creature. The same (primary, secondary, shape)
+ * combination always renders the same silhouette, which is how character
+ * consistency is kept across every scene and every episode.
+ */
+export const Character: React.FC<CharacterProps> = ({
+  primary,
+  secondary,
+  shape,
+  expression,
+  isSpeaking,
+  flip,
+}) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+
+  const bounce = spring({ frame, fps, config: { damping: 12, mass: 0.6 }, durationInFrames: fps });
+  const bobY = interpolate(bounce, [0, 1], [6, -6]);
+  const mouthOpen = isSpeaking ? 0.35 + 0.35 * Math.abs(Math.sin(frame / 2.2)) : 0.08;
+
+  const eyeCurve = expression === "happy" ? -6 : expression === "surprised" ? 10 : expression === "curious" ? -2 : 0;
+  const browY = expression === "curious" ? -4 : expression === "surprised" ? -8 : 0;
+
+  const bodyPath: Record<CharacterShape, string> = {
+    blob: "M100,20 C150,20 180,60 180,110 C180,160 145,190 100,190 C55,190 20,160 20,110 C20,60 50,20 100,20 Z",
+    bunny: "M100,35 C140,35 170,70 170,115 C170,160 140,190 100,190 C60,190 30,160 30,115 C30,70 60,35 100,35 Z",
+    dino: "M70,40 C110,20 160,40 165,80 C170,110 150,130 150,160 C150,180 60,185 55,160 C50,135 40,120 40,95 C40,65 45,55 70,40 Z",
+    cloud: "M40,120 C20,120 10,95 30,85 C25,55 65,45 80,65 C95,40 145,45 150,75 C180,75 185,115 160,125 C165,150 120,165 95,150 C75,165 40,155 40,120 Z",
+    fruit: "M100,30 C150,30 175,70 175,115 C175,160 142,190 100,190 C58,190 25,160 25,115 C25,70 50,30 100,30 Z",
+  };
+
+  const earsOrHorns =
+    shape === "bunny" ? (
+      <>
+        <ellipse cx="65" cy="20" rx="14" ry="38" fill={primary} transform="rotate(-12 65 20)" />
+        <ellipse cx="135" cy="20" rx="14" ry="38" fill={primary} transform="rotate(12 135 20)" />
+      </>
+    ) : shape === "dino" ? (
+      <>
+        <polygon points="70,45 80,10 95,45" fill={secondary} />
+        <polygon points="100,42 110,8 125,42" fill={secondary} />
+      </>
+    ) : shape === "blob" ? (
+      <>
+        <polygon points="80,22 88,2 96,22" fill={secondary} />
+      </>
+    ) : null;
+
+  return (
+    <svg
+      width={220}
+      height={220}
+      viewBox="0 0 200 210"
+      style={{
+        transform: `translateY(${bobY}px) scaleX(${flip ? -1 : 1})`,
+      }}
+    >
+      {earsOrHorns}
+      <path d={bodyPath[shape]} fill={primary} stroke="#00000022" strokeWidth={2} />
+      {shape === "fruit" && (
+        <ellipse cx="100" cy="190" rx="18" ry="8" fill={secondary} opacity={0.5} />
+      )}
+      {/* belly / secondary marking */}
+      <ellipse cx="100" cy="130" rx="38" ry="30" fill={secondary} opacity={0.85} />
+      {/* eyes */}
+      <g transform={`translate(0 ${browY})`}>
+        <ellipse cx="78" cy="100" rx="14" ry={16 + eyeCurve * 0.1} fill="white" />
+        <ellipse cx="122" cy="100" rx="14" ry={16 + eyeCurve * 0.1} fill="white" />
+        <circle cx="79" cy={102 + eyeCurve * 0.2} r="6.5" fill="#1a1a1a" />
+        <circle cx="123" cy={102 + eyeCurve * 0.2} r="6.5" fill="#1a1a1a" />
+      </g>
+      {/* mouth */}
+      <ellipse cx="100" cy={140} rx={16} ry={6 + mouthOpen * 14} fill="#1a1a1a" opacity={0.9} />
+    </svg>
+  );
+};

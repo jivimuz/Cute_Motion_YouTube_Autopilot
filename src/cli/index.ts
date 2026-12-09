@@ -1,0 +1,384 @@
+#!/usr/bin/env node
+import { Command } from "commander";
+import fs from "node:fs";
+import path from "node:path";
+import {
+  createChannel,
+  createCharacter,
+  createContent,
+  getChannel,
+  getContent,
+  getDefaultChannel,
+  getScheduleForContent,
+  listCharacters,
+  listChannels,
+  listRecentTopics,
+  logHistory,
+  updateContent,
+} from "../db/repo.js";
+import { dailyQuotaReport, scheduleContent } from "../db/scheduler.js";
+import { closeDb } from "../db/db.js";
+import { buildVoiceover, type Script } from "../tts/voiceover.js";
+import { renderSilentVideo, renderThumbnail } from "../render/render.js";
+import { muxFinal } from "../render/mux.js";
+import { runComplianceCheck } from "../policy/check.js";
+import { runDeviceAuthFlow, hasStoredToken } from "../youtube/auth.js";
+import { uploadVideo } from "../youtube/upload.js";
+import { setPublicationStatus } from "../db/repo.js";
+import type { CharacterVisual } from "../render/remotion/Scene.js";
+
+const program = new Command();
+program.name("cutemotion").description("Cute Motion YouTube Autopilot CLI").version("0.1.0");
+
+function resolveChannel(channelId?: string) {
+  const channel = channelId ? getChannel(channelId) : getDefaultChannel();
+  if (!channel) {
+    console.error("No channel configured yet. Run `cutemotion setup-channel` first.");
+    process.exit(1);
+  }
+  return channel;
+}
+
+program
+  .command("setup-channel")
+  .requiredOption("--name <name>", "channel name")
+  .requiredOption("--niche <niche>", "channel niche")
+  .requiredOption("--language <language>", "content language, e.g. id or en")
+  .requiredOption("--timezone <timezone>", "IANA timezone, e.g. Asia/Jakarta")
+  .option("--audience <audience>", "target age range, e.g. 3-7")
+  .option("--country <country>", "target country, e.g. ID")
+  .option("--brand <brand>", "brand identity summary")
+  .option("--visual <visual>", "visual identity / theme summary")
+  .option("--storytelling <style>", "storytelling style summary")
+  .option("--animation <style>", "animation style summary")
+  .option("--voice <voice>", "overall voice identity summary")
+  .option("--kids", "mark channel as Made for Kids", false)
+  .action((opts) => {
+    const channel = createChannel({
+      channel_name: opts.name,
+      niche: opts.niche,
+      target_audience: opts.audience ?? null,
+      language: opts.language,
+      country: opts.country ?? null,
+      timezone: opts.timezone,
+      brand_identity: opts.brand ?? null,
+      visual_identity: opts.visual ?? null,
+      storytelling_style: opts.storytelling ?? null,
+      animation_style: opts.animation ?? null,
+      voice_identity: opts.voice ?? null,
+      is_made_for_kids: opts.kids ? 1 : 0,
+    });
+    console.log(JSON.stringify(channel, null, 2));
+  });
+
+program
+  .command("list-channels")
+  .action(() => {
+    console.log(JSON.stringify(listChannels(), null, 2));
+  });
+
+program
+  .command("add-character")
+  .requiredOption("--name <name>", "unique character name")
+  .requiredOption("--shape <shape>", "blob|bunny|dino|cloud|fruit")
+  .requiredOption("--primary <hex>", "primary color, e.g. #4C8BF5")
+  .requiredOption("--secondary <hex>", "secondary color, e.g. #FFD166")
+  .requiredOption("--personality <text>", "personality summary")
+  .requiredOption("--voice <edgeVoice>", "edge-tts voice id, e.g. id-ID-ArdiNeural")
+  .option("--pitch <pitch>", "edge-tts pitch, e.g. +5Hz")
+  .option("--rate <rate>", "edge-tts rate, e.g. +0%")
+  .option("--habits <text>", "signature quirks / habits")
+  .option("--channel <channelId>")
+  .action((opts) => {
+    const channel = resolveChannel(opts.channel);
+    const character = createCharacter({
+      channel_id: channel.channel_id,
+      character_name: opts.name,
+      character_reference: JSON.stringify({ shape: opts.shape }),
+      color_palette: JSON.stringify({ primary: opts.primary, secondary: opts.secondary }),
+      personality: opts.personality,
+      voice_profile: JSON.stringify({ edgeTtsVoice: opts.voice, pitch: opts.pitch ?? "default", rate: opts.rate ?? "default" }),
+      habits: opts.habits ?? null,
+    });
+    console.log(JSON.stringify(character, null, 2));
+  });
+
+program
+  .command("list-characters")
+  .option("--channel <channelId>")
+  .action((opts) => {
+    const channel = resolveChannel(opts.channel);
+    console.log(JSON.stringify(listCharacters(channel.channel_id), null, 2));
+  });
+
+program
+  .command("recent-topics")
+  .option("--channel <channelId>")
+  .option("--limit <n>", "", "50")
+  .action((opts) => {
+    const channel = resolveChannel(opts.channel);
+    console.log(JSON.stringify(listRecentTopics(channel.channel_id, Number(opts.limit)), null, 2));
+  });
+
+program
+  .command("save-script")
+  .requiredOption("--type <type>", "landscape|short")
+  .requiredOption("--title <title>", "video title")
+  .requiredOption("--topic <topic>", "short topic slug, used for duplicate detection")
+  .requiredOption("--script-file <path>", "path to script JSON ({ scenes: [...] })")
+  .option("--channel <channelId>")
+  .action((opts) => {
+    if (opts.type !== "landscape" && opts.type !== "short") {
+      console.error("--type must be 'landscape' or 'short'");
+      process.exit(1);
+    }
+    const channel = resolveChannel(opts.channel);
+    const raw = fs.readFileSync(path.resolve(opts.scriptFile), "utf-8");
+    const script: Script = JSON.parse(raw);
+    if (!Array.isArray(script.scenes) || script.scenes.length === 0) {
+      console.error("script file must contain a non-empty 'scenes' array");
+      process.exit(1);
+    }
+
+    const knownCharacters = listCharacters(channel.channel_id);
+    const speakerNames = new Set(script.scenes.flatMap((s) => s.lines.map((l) => l.speaker)));
+    const characterIds = knownCharacters
+      .filter((c) => speakerNames.has(c.character_name))
+      .map((c) => c.character_id);
+
+    const content = createContent({
+      channel_id: channel.channel_id,
+      title: opts.title,
+      topic: opts.topic,
+      content_type: opts.type,
+      script: JSON.stringify(script),
+      duration_seconds: null,
+      character_ids: JSON.stringify(characterIds),
+    });
+    updateContent(content.content_id, { production_status: "scripted" });
+    logHistory({ channel_id: channel.channel_id, content_id: content.content_id, topic: opts.topic, event: "script_saved" });
+    console.log(JSON.stringify(getContent(content.content_id), null, 2));
+  });
+
+function loadCharacterVisuals(channelId: string): Record<string, CharacterVisual> {
+  const out: Record<string, CharacterVisual> = {};
+  for (const c of listCharacters(channelId)) {
+    const ref = c.character_reference ? JSON.parse(c.character_reference) : {};
+    const palette = c.color_palette ? JSON.parse(c.color_palette) : { primary: "#999999", secondary: "#CCCCCC" };
+    out[c.character_name] = {
+      primary: palette.primary,
+      secondary: palette.secondary,
+      shape: ref.shape ?? "blob",
+    };
+  }
+  return out;
+}
+
+function scriptDefaultVoice(script: Script, channelId: string): string {
+  const narratorLine = script.scenes.flatMap((s) => s.lines).find((l) => l.speaker === "narrator" && l.voice);
+  if (narratorLine?.voice) return narratorLine.voice;
+  const chars = listCharacters(channelId);
+  for (const c of chars) {
+    if (c.voice_profile) {
+      const vp = JSON.parse(c.voice_profile);
+      if (vp.edgeTtsVoice) return vp.edgeTtsVoice;
+    }
+  }
+  return "en-US-AriaNeural";
+}
+
+program
+  .command("produce")
+  .requiredOption("--content-id <id>", "content_id from save-script")
+  .option("--music <file>", "optional licensed background-music file to mix in at low volume")
+  .option("--data-dir <dir>", "working directory for audio/render output", "data")
+  .action(async (opts) => {
+    const content = getContent(opts.contentId);
+    if (!content) {
+      console.error(`content not found: ${opts.contentId}`);
+      process.exit(1);
+    }
+    const channel = getChannel(content.channel_id)!;
+    const script: Script = JSON.parse(content.script!);
+
+    const compliance = runComplianceCheck(script);
+    updateContent(content.content_id, {
+      compliance_status: compliance.status,
+      compliance_notes: compliance.notes.join(" | "),
+    });
+    console.log(`Compliance check: ${compliance.status}`);
+    compliance.notes.forEach((n) => console.log(`  - ${n}`));
+    if (compliance.status === "blocked") {
+      updateContent(content.content_id, { production_status: "failed" });
+      console.error("BLOCKED by compliance check - production halted, nothing will be rendered or uploaded.");
+      closeDb();
+      process.exit(1);
+    }
+
+    const outDir = path.resolve(opts.dataDir, "render", content.content_id);
+    fs.mkdirSync(outDir, { recursive: true });
+
+    console.log("STEP 7 - generating voice-over...");
+    const defaultVoice = scriptDefaultVoice(script, channel.channel_id);
+    const timeline = await buildVoiceover(content.content_id, script, defaultVoice, path.resolve(opts.dataDir, "audio", content.content_id));
+    updateContent(content.content_id, { production_status: "voiced", duration_seconds: Math.round(timeline.totalDurationMs / 1000) });
+    console.log(`  voice-over ready: ${(timeline.totalDurationMs / 1000).toFixed(1)}s, ${timeline.scenes.length} scenes`);
+
+    console.log("STEP 5/6 - rendering animation...");
+    const characters = loadCharacterVisuals(channel.channel_id);
+    const silentVideo = path.join(outDir, "video_silent.mp4");
+    await renderSilentVideo(timeline, characters, silentVideo);
+    updateContent(content.content_id, { production_status: "rendered" });
+    console.log(`  silent render done: ${silentVideo}`);
+
+    console.log("STEP 8 - editing (mux voice-over + captions)...");
+    const finalVideo = path.join(outDir, "final.mp4");
+    await muxFinal(silentVideo, timeline.voiceoverFile, timeline.srtFile, finalVideo, opts.music);
+    updateContent(content.content_id, { production_status: "edited" });
+    console.log(`  final video: ${finalVideo}`);
+
+    console.log("STEP 9 - thumbnail...");
+    const midpointMs = script.scenes.length > 1 ? timeline.scenes[Math.floor(timeline.scenes.length / 2)].startMs + 200 : 200;
+    const thumbnail = path.join(outDir, "thumbnail.png");
+    await renderThumbnail(timeline, characters, midpointMs, thumbnail);
+    console.log(`  thumbnail: ${thumbnail}`);
+
+    updateContent(content.content_id, { production_status: "ready" });
+    logHistory({ channel_id: channel.channel_id, content_id: content.content_id, event: "produced", detail: finalVideo });
+
+    console.log("\nProduction complete. production_status=ready, compliance_status=" + compliance.status);
+    console.log(JSON.stringify({ finalVideo, thumbnail, srt: timeline.srtFile, durationSeconds: Math.round(timeline.totalDurationMs / 1000) }, null, 2));
+    closeDb();
+  });
+
+program
+  .command("schedule")
+  .requiredOption("--content-id <id>")
+  .action((opts) => {
+    const content = getContent(opts.contentId);
+    if (!content) {
+      console.error(`content not found: ${opts.contentId}`);
+      process.exit(1);
+    }
+    try {
+      const schedule = scheduleContent(content);
+      console.log(JSON.stringify(schedule, null, 2));
+    } catch (err) {
+      console.error(String((err as Error).message));
+      process.exit(1);
+    }
+  });
+
+program
+  .command("status")
+  .option("--channel <channelId>")
+  .option("--date <date>", "YYYY-MM-DD, defaults to today in channel timezone")
+  .action((opts) => {
+    const channel = resolveChannel(opts.channel);
+    console.log(JSON.stringify(dailyQuotaReport(channel.channel_id, channel.timezone, opts.date), null, 2));
+  });
+
+program
+  .command("report")
+  .requiredOption("--content-id <id>")
+  .action((opts) => {
+    const content = getContent(opts.contentId);
+    if (!content) {
+      console.error(`content not found: ${opts.contentId}`);
+      process.exit(1);
+    }
+    const channel = getChannel(content.channel_id)!;
+    const schedule = getScheduleForContent(content.content_id);
+    const report = {
+      CHANNEL: channel.channel_name,
+      CONTENT: {
+        title: content.title,
+        content_type: content.content_type,
+        duration_seconds: content.duration_seconds,
+        topic: content.topic,
+      },
+      PRODUCTION: { production_status: content.production_status },
+      COMPLIANCE: { compliance_status: content.compliance_status, notes: content.compliance_notes },
+      UPLOAD: {
+        upload_status: content.youtube_video_id ? "uploaded" : "not uploaded",
+        youtube_video_id: content.youtube_video_id,
+        youtube_url: content.youtube_url,
+      },
+      SCHEDULER: schedule
+        ? {
+            scheduled_date: schedule.scheduled_date,
+            scheduled_time: schedule.scheduled_time,
+            timezone: schedule.timezone,
+            publication_status: schedule.publication_status,
+          }
+        : "not scheduled",
+    };
+    console.log(JSON.stringify(report, null, 2));
+  });
+
+program
+  .command("youtube-device-auth")
+  .description("Authorize this bot against a YouTube channel (device-code flow, no browser needed here)")
+  .action(async () => {
+    await runDeviceAuthFlow();
+  });
+
+program
+  .command("upload")
+  .requiredOption("--content-id <id>", "content_id that has already been produced (production_status=ready)")
+  .option("--description <text>", "video description; defaults to the topic")
+  .option("--tags <csv>", "comma-separated tags")
+  .option("--category-id <id>", "YouTube category id", "1")
+  .option("--privacy <status>", "private|unlisted|public (ignored if --publish-at is set)", "private")
+  .option("--publish-at <iso>", "ISO 8601 UTC timestamp to schedule the publish; omit to use --privacy as-is")
+  .option("--playlist <id>", "playlist id to add the video to")
+  .option("--data-dir <dir>", "working directory used by `produce`", "data")
+  .action(async (opts) => {
+    if (!hasStoredToken()) {
+      console.error("Not authorized yet. Run: cutemotion youtube-device-auth");
+      process.exit(1);
+    }
+    const content = getContent(opts.contentId);
+    if (!content) {
+      console.error(`content not found: ${opts.contentId}`);
+      process.exit(1);
+    }
+    if (content.production_status !== "ready" || content.compliance_status !== "pass") {
+      console.error(
+        `refusing to upload: production_status=${content.production_status}, compliance_status=${content.compliance_status} (must be ready/pass)`
+      );
+      process.exit(1);
+    }
+    const channel = getChannel(content.channel_id)!;
+    const outDir = path.resolve(opts.dataDir, "render", content.content_id);
+    const videoFile = path.join(outDir, "final.mp4");
+    const thumbnailFile = path.join(outDir, "thumbnail.png");
+    if (!fs.existsSync(videoFile)) {
+      console.error(`final video not found at ${videoFile} - run \`produce\` first`);
+      process.exit(1);
+    }
+
+    const result = await uploadVideo(videoFile, fs.existsSync(thumbnailFile) ? thumbnailFile : undefined, {
+      title: content.title ?? "Untitled",
+      description: opts.description ?? content.topic ?? "",
+      tags: opts.tags ? String(opts.tags).split(",").map((t: string) => t.trim()) : [],
+      categoryId: opts.categoryId,
+      privacyStatus: opts.privacy,
+      publishAt: opts.publishAt,
+      madeForKids: channel.is_made_for_kids === 1,
+      playlistId: opts.playlist,
+    });
+
+    updateContent(content.content_id, {
+      production_status: "uploaded",
+      youtube_video_id: result.videoId,
+      youtube_url: result.videoUrl,
+    });
+    const schedule = getScheduleForContent(content.content_id);
+    if (schedule) setPublicationStatus(schedule.schedule_id, "published");
+    logHistory({ channel_id: channel.channel_id, content_id: content.content_id, event: "uploaded", detail: result.videoUrl });
+
+    console.log(JSON.stringify(result, null, 2));
+  });
+
+program.parseAsync(process.argv).then(() => closeDb());
