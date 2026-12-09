@@ -36,6 +36,51 @@ export const Character: React.FC<CharacterProps> = ({
   const eyeCurve = expression === "happy" ? -6 : expression === "surprised" ? 10 : expression === "curious" ? -2 : 0;
   const browY = expression === "curious" ? -4 : expression === "surprised" ? -8 : 0;
 
+  // Arms: idle sway by default, an alternating explaining/gesturing motion
+  // while the line is spoken, and a couple of fixed expressive poses. Angle
+  // is degrees of rotation around the shoulder, 0 = hanging straight down.
+  const armAngle = (side: "left" | "right"): number => {
+    const sign = side === "left" ? 1 : -1;
+    const phase = side === "left" ? 0 : Math.PI;
+    if (isSpeaking) {
+      return sign * (65 + 35 * Math.sin(frame / 4 + phase));
+    }
+    if (expression === "curious" && side === "right") {
+      return sign * 145; // hand raised near the face, thinking
+    }
+    if (expression === "surprised") {
+      return sign * 95; // both arms thrown up
+    }
+    if (expression === "happy" && side === "right") {
+      return sign * (55 + 15 * Math.sin(frame / 10)); // gentle wave
+    }
+    return sign * (16 + 7 * Math.sin(frame / 20 + phase));
+  };
+
+  const renderArm = (side: "left" | "right") => {
+    const shoulderX = side === "left" ? 28 : 172;
+    const shoulderY = 122;
+    const armLen = 56;
+    const angle = armAngle(side);
+    return (
+      <g key={side}>
+        <circle cx={shoulderX} cy={shoulderY} r={11} fill={primary} />
+        <g transform={`rotate(${angle} ${shoulderX} ${shoulderY})`}>
+          <line
+            x1={shoulderX}
+            y1={shoulderY}
+            x2={shoulderX}
+            y2={shoulderY + armLen}
+            stroke={primary}
+            strokeWidth={15}
+            strokeLinecap="round"
+          />
+          <circle cx={shoulderX} cy={shoulderY + armLen} r={12} fill={secondary} stroke="#00000022" strokeWidth={1} />
+        </g>
+      </g>
+    );
+  };
+
   const bodyPath: Record<CharacterShape, string> = {
     blob: "M100,20 C150,20 180,60 180,110 C180,160 145,190 100,190 C55,190 20,160 20,110 C20,60 50,20 100,20 Z",
     bunny: "M100,35 C140,35 170,70 170,115 C170,160 140,190 100,190 C60,190 30,160 30,115 C30,70 60,35 100,35 Z",
@@ -63,13 +108,17 @@ export const Character: React.FC<CharacterProps> = ({
 
   return (
     <svg
-      width={220}
-      height={220}
-      viewBox="0 0 200 210"
+      width={260}
+      height={240}
+      viewBox="-30 -20 260 240"
       style={{
         transform: `translateY(${bobY}px) scaleX(${flip ? -1 : 1})`,
+        overflow: "visible",
       }}
     >
+      {/* ground-contact shadow so the character reads as standing, not floating */}
+      <ellipse cx="100" cy="206" rx="54" ry="10" fill="#00000022" />
+      {renderArm("left")}
       {earsOrHorns}
       <path d={bodyPath[shape]} fill={primary} stroke="#00000022" strokeWidth={2} />
       {shape === "fruit" && (
@@ -86,6 +135,7 @@ export const Character: React.FC<CharacterProps> = ({
       </g>
       {/* mouth */}
       <ellipse cx="100" cy={140} rx={16} ry={6 + mouthOpen * 14} fill="#1a1a1a" opacity={0.9} />
+      {renderArm("right")}
     </svg>
   );
 };

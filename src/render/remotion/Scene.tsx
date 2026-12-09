@@ -1,6 +1,7 @@
 import React from "react";
 import { AbsoluteFill, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
 import { Character, type CharacterShape, type Expression } from "./characters/Character";
+import { SceneBackground, pickSkyGradient } from "./Background";
 import type { TimelineScene } from "../../tts/voiceover.js";
 
 export interface CharacterVisual {
@@ -12,21 +13,6 @@ export interface CharacterVisual {
 interface SceneProps {
   scene: TimelineScene;
   characters: Record<string, CharacterVisual>;
-}
-
-const LIGHTING_GRADIENTS: Record<string, [string, string]> = {
-  soft: ["#FFEFD5", "#FFD6A5"],
-  golden: ["#FFE29F", "#FFA99F"],
-  night: ["#1B1F3B", "#3A2E6E"],
-  bright: ["#CFF9FF", "#9AD9FF"],
-  stormy: ["#8D9BB3", "#5C6B8A"],
-  default: ["#D9F2E6", "#A8E0C9"],
-};
-
-function pickGradient(lighting?: string): [string, string] {
-  if (!lighting) return LIGHTING_GRADIENTS.default;
-  const key = Object.keys(LIGHTING_GRADIENTS).find((k) => lighting.toLowerCase().includes(k));
-  return LIGHTING_GRADIENTS[key ?? "default"];
 }
 
 function cameraTransform(movement: string | undefined, progress: number): string {
@@ -57,7 +43,7 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
   const absoluteMs = scene.startMs + relativeMs;
   const sceneDurationMs = Math.max(1, scene.endMs - scene.startMs);
   const progress = Math.min(1, relativeMs / sceneDurationMs);
-  const [c1, c2] = pickGradient(scene.lighting);
+  const [c1, c2] = pickSkyGradient(scene.lighting);
 
   const speakerNames = Array.from(new Set(scene.lines.map((l) => l.speaker))).filter(
     (name) => name !== "narrator" && characters[name]
@@ -71,9 +57,16 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
     : null;
 
   return (
-    <AbsoluteFill style={{ background: `linear-gradient(180deg, ${c1}, ${c2})`, overflow: "hidden" }}>
+    <AbsoluteFill style={{ overflow: "hidden" }}>
       <AbsoluteFill style={{ transform: cameraTransform(scene.cameraMovement, progress) }}>
-        <AbsoluteFill style={{ justifyContent: "center", alignItems: "flex-end", flexDirection: "row", gap: 160, paddingBottom: 140 }}>
+        <SceneBackground
+          environment={scene.environment}
+          background={scene.background}
+          lighting={scene.lighting}
+          skyTop={c1}
+          skyBottom={c2}
+        />
+        <AbsoluteFill style={{ justifyContent: "center", alignItems: "flex-end", flexDirection: "row", gap: 160, paddingBottom: 175 }}>
           {speakerNames.length === 0 &&
             Object.keys(characters)
               .slice(0, 1)
@@ -108,9 +101,13 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
             top: 40,
             left: 50,
             fontFamily: "sans-serif",
-            fontSize: 28,
-            color: "#00000066",
+            fontSize: 26,
+            color: "#3a2e22",
             fontWeight: 600,
+            background: "rgba(255,255,255,0.72)",
+            padding: "8px 20px",
+            borderRadius: 999,
+            boxShadow: "0 2px 10px rgba(0,0,0,0.12)",
           }}
         >
           {scene.environment}
