@@ -1,0 +1,12 @@
+{
+  "name": "cute-motion-marketplace",
+  "owner": { "name": "jivimuz", "url": "https://github.com/jivimuz" },
+  "description": "Marketplace for the Cute Motion YouTube Autopilot plugin - an automated YouTube animation studio.",
+  "plugins": [
+    {
+      "name": "cute-motion-autopilot",
+      "source": "./",
+      "description": "Automated YouTube animation studio: original non-human-character stories, voice-over, 2D rendering, compliance pre-check, and YouTube upload/scheduling."
+    }
+  ]
+}

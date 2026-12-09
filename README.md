@@ -18,6 +18,15 @@ design; each agent just needs a pointer to it:
 | GitHub Copilot | `.github/copilot-instructions.md`, which points to `AGENTS.md` |
 | Any other agent (e.g. Antigravity) | reads `AGENTS.md` directly if it supports that convention, or just point it there yourself |
 
+**Install as a Claude Code plugin.** This repo is also a self-hosted plugin + marketplace
+(`.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`) — it is not in Anthropic's
+curated plugin directory, but anyone can add it as a marketplace source and install it directly:
+
+```
+/plugin marketplace add jivimuz/yt-niche-auto-bot
+/plugin install cute-motion-autopilot --marketplace jivimuz/yt-niche-auto-bot
+```
+
 When updating the workflow, edit `AGENTS.md` only — the other files are thin pointers kept in
 sync on purpose; don't let them drift into their own copies of the instructions.
 

@@ -1,0 +1,11 @@
+{
+  "name": "cute-motion-autopilot",
+  "displayName": "Cute Motion YouTube Autopilot",
+  "version": "0.1.0",
+  "description": "Automated YouTube animation studio: writes original non-human-character stories, synthesizes voice-over, renders 2D animation, runs a compliance pre-check, and uploads/schedules to YouTube via /setup_channel, /generate_video, /generate_short.",
+  "author": { "name": "jivimuz", "url": "https://github.com/jivimuz" },
+  "homepage": "https://github.com/jivimuz/yt-niche-auto-bot",
+  "repository": "https://github.com/jivimuz/yt-niche-auto-bot",
+  "keywords": ["youtube", "animation", "remotion", "automation", "content-pipeline", "tts"],
+  "skills": ["./.claude/skills/"]
+}
