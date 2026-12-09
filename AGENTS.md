@@ -1,0 +1,193 @@
+# Cute Motion YouTube Autopilot — agent instructions
+
+This file is the canonical instructions for any AI coding agent working in this
+repo (`yt-niche-auto-bot`) — Claude Code, Gemini CLI, GitHub Copilot, Antigravity,
+or any other agent that reads `AGENTS.md`. Agent-specific files in this repo
+(`.claude/skills/cute-motion-autopilot/SKILL.md`, `GEMINI.md`,
+`.github/copilot-instructions.md`) are thin pointers back to this file — keep
+this one up to date and the others will stay correct.
+
+Follow this document whenever the user asks to set up the channel, or to
+generate a landscape video or a YouTube Short for it — however they phrase it
+(typing `/setup_channel`, `/generate_video`, `/generate_short`, or just asking
+in plain language).
+
+This drives `src/cli/index.ts` (run as `npx tsx src/cli/index.ts <command> ...`
+from the repo root, or `npm run cli -- <command> ...`). All state lives in
+`data/studio.db` (SQLite) — never hand-edit it; always go through the CLI so
+the scheduler's quota logic stays correct.
+
+**Be honest with the user about what this actually produces.** The renderer is
+a real, working 2D motion-graphics pipeline (parametric SVG creatures animated
+with Remotion, voiced with edge-tts, muxed with ffmpeg) — not a
+painterly/Pixar-quality AI video generator. Say so if asked; don't claim a
+fidelity the pipeline doesn't have. Likewise never say a video is "uploaded" or
+"scheduled" unless the corresponding CLI command actually returned success.
+
+## One-time setup: configuring the channel
+
+1. If `npx tsx src/cli/index.ts list-channels` already returns a channel,
+   confirm with the user before creating another one (this repo is modeled as
+   one channel per repo).
+2. Ask only for what you can't reasonably infer: channel name, niche, target
+   age range, content language, target country. Infer visual/storytelling/
+   animation style from the niche (e.g. kids-fantasy -> magical environments,
+   science -> colorful safe-experiment visualization, etc.) and pass a short
+   free-text summary via `--storytelling`, `--animation`, `--brand`,
+   `--visual`, `--voice`.
+3. Run `setup-channel` with those flags. Add `--kids` only if the content is
+   genuinely and entirely for children — this flag maps straight to YouTube's
+   "Made for Kids" setting.
+4. Design 2-5 ORIGINAL NON-HUMAN main characters (ABSOLUTE RULE — never a
+   human protagonist). For each: a unique name, a `--shape` from
+   `blob|bunny|dino|cloud|fruit` (the only shapes the renderer currently draws
+   — pick the closest fit, e.g. a "cloud creature" -> `cloud`, a "baby dragon"
+   -> `dino`), `--primary`/`--secondary` hex colors, a one-line
+   `--personality`, an edge-tts `--voice` (pick a real voice id for the
+   channel's language/country, e.g. `id-ID-ArdiNeural`, `en-US-AnaNeural`), and
+   a signature `--habits` quirk. Run `add-character` for each. Keep a
+   mental/markdown note of each character's exact name, shape and colors —
+   every future script must reuse them unchanged (character consistency
+   rule).
+5. Show the user the channel profile and character list as confirmation.
+
+## Production: a landscape video or a Short
+
+Run `recent-topics --limit 50` first and never repeat a topic already in that
+list.
+
+1. **Pick a topic and write the story yourself** using only the channel's
+   existing characters (add a new one with `add-character` only if the story
+   truly needs it). Keep language simple and age-appropriate; avoid repeating
+   the same plot shape episode after episode.
+2. **Write an explicit hook first, before the rest of the script.** The first
+   line spoken (scene 1, first `lines` entry) must grab attention in the first
+   2-4 seconds — no slow "once upon a time" preamble. Use one of these
+   patterns, whichever fits the story:
+   - **Mid-action/surprise**: open on the problem already happening ("Tiba-tiba,
+     semua bunga BIMO layu dalam semalam!") instead of a calm establishing
+     line.
+   - **Direct question to the viewer/character**: "Kenapa bunganya bisa layu
+     secepat ini?"
+   - **Bold claim or stakes**: state what's at risk or what's about to happen
+     and why it matters, in one short sentence.
+   - **Visual payoff teased in dialogue**: hint at something surprising that
+     resolves later ("Ada satu cara ajaib buat nyelametin bunga ini...").
+   Write this hook line down explicitly before drafting the rest of scene 1,
+   and make sure the very first thing rendered (character expression + first
+   line) matches it — e.g. pair it with `"expression": "surprised"` or
+   `"curious"`, not `"neutral"`. Never let the hook misrepresent what actually
+   happens later in the story (that's a thumbnail/title problem too — see
+   step 4).
+3. **Write the script as JSON** matching this shape and save it to
+   `data/scripts/<slug>.json`:
+   ```json
+   {
+     "scenes": [
+       {
+         "sceneNumber": 1,
+         "environment": "short scene-setting label, shown as on-screen text",
+         "cameraMovement": "one of: zoom in, zoom out, pan left, pan right, none",
+         "lighting": "one of: soft, golden, night, bright, stormy (picks the background gradient)",
+         "lines": [
+           { "speaker": "narrator", "text": "..." },
+           { "speaker": "BIMO", "text": "...", "expression": "happy|curious|surprised|neutral" }
+         ]
+       }
+     ]
+   }
+   ```
+   `speaker` must be `"narrator"` or an exact existing `character_name`. Each
+   line becomes one TTS call, so keep lines short and natural. Target length:
+   a **short** needs roughly 6-12 short lines total (fits under 3 minutes
+   incl. ~0.4s gaps); a **landscape** episode (15-25 min) needs a real
+   multi-scene story — budget roughly 90-160 lines across 15-30 scenes.
+   Building that many scenes/lines for a landscape episode takes a while to
+   render; say so.
+4. **Generate 3-5 candidate viral titles, then a thumbnail caption, before
+   saving anything.** This is the "viral generator" step — do it explicitly,
+   don't skip straight to a generic title. For each candidate, apply one
+   concrete high-CTR pattern:
+   - **Curiosity gap**: name the topic but withhold the outcome ("BIMO Lupa
+     Siram Bunga... Sampai LULU Datang!").
+   - **Question**: turn the hook into a direct question ("Kenapa Bunga BIMO
+     Layu Semalam?").
+   - **Number/outcome**: if the story has a count or a clear result, lead with
+     it ("1 Cara Ajaib Bikin Bunga Layu Jadi Mekar Lagi").
+   - **Contrast/emotion**: pair an emotional beat with the resolution ("Sedih
+     Jadi Bahagia: Kisah BIMO dan LULU").
+   Pick the strongest candidate that still **accurately** represents the
+   story — a title or thumbnail that promises something the video doesn't
+   deliver is misleading/clickbait and is explicitly against the channel's
+   rules, never do that even if it would likely get more clicks. From the
+   winning title, derive a short (2-5 word) ALL-CAPS thumbnail caption (e.g.
+   "BUNGA AJAIB!?" or "KENAPA LAYU?") — this becomes `--thumbnail-text`. Pick
+   which character should be featured (usually whoever has the most
+   emotionally expressive moment) and an expression
+   (`happy|curious|surprised`) that matches the hook's tone.
+5. Write the rest of the SEO yourself from the story: a `--description` and
+   comma-separated `--tags`.
+6. **Run the whole rest of the pipeline in one command:**
+   ```
+   npx tsx src/cli/index.ts publish \
+     --type short|landscape --title "<winning title>" --topic "<slug>" \
+     --script-file data/scripts/<slug>.json \
+     --thumbnail-text "<caption>" --thumbnail-character <name> --thumbnail-expression <happy|curious|surprised> \
+     --description "<SEO description>" --tags "a,b,c"
+   ```
+   In one process this: saves the script, runs compliance -> voice-over ->
+   render -> mux -> thumbnail, books the next free schedule slot under the
+   daily quota, and uploads to YouTube with that slot converted to a UTC
+   `publishAt` **if** `data/youtube-token.json` already exists — then prints
+   the final report. Do not call `save-script`/`produce`/`schedule`/`upload`
+   one at a time yourself for a normal run; `publish` already chains them in
+   the right order and order matters (e.g. scheduling before uploading,
+   refusing to upload anything that isn't `ready`/`pass`). Read its final
+   report and relay it to the user:
+   - If it stops after step 2/4 with `Compliance check: blocked` or
+     `needs_revision`, do not retry the same script. Tell the user what was
+     flagged; rewrite the script and run `publish` again on a fresh script, or
+     surface it to the user. Never force it through.
+   - If it stops after step 4/4 saying YouTube isn't authorized, tell the user
+     the video is produced and locally scheduled (give them the
+     `data/render/<content_id>/` paths) and that uploading needs one-time
+     setup: a Google Cloud OAuth client (YouTube Data API v3 enabled, type
+     "TVs and Limited Input devices"), its id/secret saved to
+     `data/youtube-credentials.json` (or
+     `GOOGLE_OAUTH_CLIENT_ID`/`GOOGLE_OAUTH_CLIENT_SECRET` env vars), then
+     `youtube-device-auth` once. Also remind them the network allowlist (if
+     this is running in a sandboxed environment) needs `oauth2.googleapis.com`,
+     `www.googleapis.com` and `accounts.google.com` before any of this can
+     reach Google — propose that network change only once they're actually
+     ready to authorize, not speculatively. Once authorized, for a video that
+     already has `production_status=ready`, use
+     `upload --content-id <id> --publish-at ...` directly instead of
+     re-running `publish`, since `publish` always creates a fresh content row.
+   - Only ever report the video as "uploaded" or "scheduled on YouTube" once
+     `publish` (or `upload`) actually printed a `videoId`/`videoUrl` — never
+     state that from assumption.
+   - Paste the final report's JSON back to the user as-is (CHANNEL / CONTENT /
+     PRODUCTION / COMPLIANCE / UPLOAD / SCHEDULER).
+
+   The granular commands (`save-script`, `produce`, `schedule`, `upload`,
+   `report`, `render-thumbnail`) still exist and are useful for debugging a
+   stuck piece of content or iterating on just the thumbnail — but a normal
+   video/Short generation run should be this one `publish` call, not four
+   separate ones.
+
+## Hard rules (do not bend these even if asked)
+
+- Main characters are never human.
+- Never invent an "upload succeeded" or "scheduled on YouTube" result — only
+  report what a CLI command actually returned.
+- Never call `upload` on content whose `production_status` isn't `ready` or
+  whose `compliance_status` isn't `pass` (the CLI already refuses this, but
+  don't try to bypass it).
+- Never hand-edit `schedules` rows or skip `schedule` before `upload` — that's
+  how duplicate slots happen.
+- Treat the compliance checker as a first-pass keyword screen only, not a
+  guarantee of YouTube policy compliance or monetization eligibility — say
+  this plainly if the user asks.
+- A hook, title or thumbnail must never promise something the video doesn't
+  actually contain. "Viral" means a strong, honest hook/title/thumbnail picked
+  from the patterns above — never misleading clickbait, even if asked for.

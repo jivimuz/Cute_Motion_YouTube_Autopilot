@@ -42,9 +42,9 @@ export const Character: React.FC<CharacterProps> = ({
   const armAngle = (side: "left" | "right"): number => {
     const sign = side === "left" ? 1 : -1;
     const phase = side === "left" ? 0 : Math.PI;
-    if (isSpeaking) {
-      return sign * (65 + 35 * Math.sin(frame / 4 + phase));
-    }
+    // Expressive fixed poses take priority over the generic talking gesture,
+    // so a curious/surprised/happy line still reads as that expression on
+    // screen (and in thumbnails, which always render with isSpeaking=true).
     if (expression === "curious" && side === "right") {
       return sign * 145; // hand raised near the face, thinking
     }
@@ -53,6 +53,9 @@ export const Character: React.FC<CharacterProps> = ({
     }
     if (expression === "happy" && side === "right") {
       return sign * (55 + 15 * Math.sin(frame / 10)); // gentle wave
+    }
+    if (isSpeaking) {
+      return sign * (65 + 35 * Math.sin(frame / 4 + phase));
     }
     return sign * (16 + 7 * Math.sin(frame / 20 + phase));
   };
