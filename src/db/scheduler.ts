@@ -32,6 +32,45 @@ function addDays(dateStr: string, days: number): string {
   return dt.toISOString().slice(0, 10);
 }
 
+/**
+ * Converts a channel-local wall-clock time (as booked by the scheduler) to
+ * a real UTC ISO 8601 instant, so a schedule row can drive YouTube's
+ * `publishAt` directly. No dependency: derives the zone's offset at that
+ * instant from `Intl.DateTimeFormat` instead of a timezone database.
+ */
+export function zonedTimeToUtcIso(dateStr: string, timeStr: string, timeZone: string): string {
+  const [y, mo, d] = dateStr.split("-").map(Number);
+  const [h, mi] = timeStr.split(":").map(Number);
+  const asIfUtc = Date.UTC(y, mo - 1, d, h, mi, 0);
+
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hour12: false,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  })
+    .formatToParts(new Date(asIfUtc))
+    .reduce<Record<string, string>>((acc, p) => {
+      if (p.type !== "literal") acc[p.type] = p.value;
+      return acc;
+    }, {});
+
+  const displayed = Date.UTC(
+    Number(parts.year),
+    Number(parts.month) - 1,
+    Number(parts.day),
+    Number(parts.hour) === 24 ? 0 : Number(parts.hour),
+    Number(parts.minute),
+    Number(parts.second)
+  );
+  const offsetMs = displayed - asIfUtc; // the zone's UTC offset at that instant
+  return new Date(asIfUtc - offsetMs).toISOString();
+}
+
 export class SchedulingError extends Error {}
 
 /**

@@ -16,7 +16,7 @@ import {
   logHistory,
   updateContent,
 } from "../db/repo.js";
-import { dailyQuotaReport, scheduleContent } from "../db/scheduler.js";
+import { dailyQuotaReport, scheduleContent, zonedTimeToUtcIso } from "../db/scheduler.js";
 import { closeDb } from "../db/db.js";
 import { buildVoiceover, type Script } from "../tts/voiceover.js";
 import { renderSilentVideo, renderThumbnail, renderViralThumbnail } from "../render/render.js";
@@ -26,6 +26,7 @@ import { runDeviceAuthFlow, hasStoredToken } from "../youtube/auth.js";
 import { uploadVideo } from "../youtube/upload.js";
 import { setPublicationStatus } from "../db/repo.js";
 import type { CharacterVisual } from "../render/remotion/Scene.js";
+import type { Expression } from "../render/remotion/characters/Character.js";
 
 const program = new Command();
 program.name("cutemotion").description("Cute Motion YouTube Autopilot CLI").version("0.1.0");
@@ -199,6 +200,96 @@ function pickMostFrequentSpeaker(script: Script, characters: Record<string, Char
   return Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0];
 }
 
+interface ProduceOptions {
+  music?: string;
+  dataDir: string;
+  thumbnailText?: string;
+  thumbnailCharacter?: string;
+  thumbnailExpression: Expression;
+}
+
+class ProduceBlockedError extends Error {}
+
+/**
+ * The shared core of `produce`: compliance check -> voice-over -> render ->
+ * mux -> thumbnail. Used both by the standalone `produce` command and by
+ * `publish`'s single-command pipeline. Throws `ProduceBlockedError` if the
+ * compliance check blocks the content (never partially produces/uploads
+ * blocked content).
+ */
+async function runProduce(contentId: string, opts: ProduceOptions) {
+  const content = getContent(contentId);
+  if (!content) throw new Error(`content not found: ${contentId}`);
+  const channel = getChannel(content.channel_id)!;
+  const script: Script = JSON.parse(content.script!);
+
+  const compliance = runComplianceCheck(script);
+  updateContent(content.content_id, {
+    compliance_status: compliance.status,
+    compliance_notes: compliance.notes.join(" | "),
+  });
+  console.log(`Compliance check: ${compliance.status}`);
+  compliance.notes.forEach((n) => console.log(`  - ${n}`));
+  if (compliance.status === "blocked") {
+    updateContent(content.content_id, { production_status: "failed" });
+    throw new ProduceBlockedError("BLOCKED by compliance check - production halted, nothing will be rendered or uploaded.");
+  }
+
+  const outDir = path.resolve(opts.dataDir, "render", content.content_id);
+  fs.mkdirSync(outDir, { recursive: true });
+
+  console.log("STEP 7 - generating voice-over...");
+  const defaultVoice = scriptDefaultVoice(script, channel.channel_id);
+  const timeline = await buildVoiceover(content.content_id, script, defaultVoice, path.resolve(opts.dataDir, "audio", content.content_id));
+  updateContent(content.content_id, { production_status: "voiced", duration_seconds: Math.round(timeline.totalDurationMs / 1000) });
+  console.log(`  voice-over ready: ${(timeline.totalDurationMs / 1000).toFixed(1)}s, ${timeline.scenes.length} scenes`);
+
+  console.log("STEP 5/6 - rendering animation...");
+  const characters = loadCharacterVisuals(channel.channel_id);
+  const silentVideo = path.join(outDir, "video_silent.mp4");
+  await renderSilentVideo(timeline, characters, silentVideo);
+  updateContent(content.content_id, { production_status: "rendered" });
+  console.log(`  silent render done: ${silentVideo}`);
+
+  console.log("STEP 8 - editing (mux voice-over + captions)...");
+  const finalVideo = path.join(outDir, "final.mp4");
+  await muxFinal(silentVideo, timeline.voiceoverFile, timeline.srtFile, finalVideo, opts.music);
+  updateContent(content.content_id, { production_status: "edited" });
+  console.log(`  final video: ${finalVideo}`);
+
+  console.log("STEP 9 - thumbnail...");
+  const thumbnail = path.join(outDir, "thumbnail.png");
+  if (opts.thumbnailText) {
+    const charName = opts.thumbnailCharacter ?? pickMostFrequentSpeaker(script, characters) ?? Object.keys(characters)[0];
+    if (!charName || !characters[charName]) {
+      throw new Error(`no character available to feature on the thumbnail (looked for: ${opts.thumbnailCharacter ?? "auto"})`);
+    }
+    const firstScene = script.scenes[0];
+    await renderViralThumbnail(
+      {
+        character: characters[charName],
+        expression: opts.thumbnailExpression,
+        environment: firstScene?.environment,
+        background: firstScene?.background,
+        lighting: firstScene?.lighting,
+        text: opts.thumbnailText,
+      },
+      thumbnail
+    );
+    console.log(`  viral thumbnail (featuring ${charName}): ${thumbnail}`);
+  } else {
+    const midpointMs = script.scenes.length > 1 ? timeline.scenes[Math.floor(timeline.scenes.length / 2)].startMs + 200 : 200;
+    await renderThumbnail(timeline, characters, midpointMs, thumbnail);
+    console.log(`  plain mid-scene thumbnail (pass --thumbnail-text for a CTR-oriented one): ${thumbnail}`);
+  }
+
+  updateContent(content.content_id, { production_status: "ready" });
+  logHistory({ channel_id: channel.channel_id, content_id: content.content_id, event: "produced", detail: finalVideo });
+  console.log("\nProduction complete. production_status=ready, compliance_status=" + compliance.status);
+
+  return { finalVideo, thumbnail, srt: timeline.srtFile, durationSeconds: Math.round(timeline.totalDurationMs / 1000), complianceStatus: compliance.status };
+}
+
 program
   .command("produce")
   .requiredOption("--content-id <id>", "content_id from save-script")
@@ -211,82 +302,14 @@ program
   .option("--thumbnail-character <name>", "character to feature on the thumbnail; defaults to the most frequent speaker")
   .option("--thumbnail-expression <expr>", "happy|curious|surprised|neutral", "surprised")
   .action(async (opts) => {
-    const content = getContent(opts.contentId);
-    if (!content) {
-      console.error(`content not found: ${opts.contentId}`);
-      process.exit(1);
-    }
-    const channel = getChannel(content.channel_id)!;
-    const script: Script = JSON.parse(content.script!);
-
-    const compliance = runComplianceCheck(script);
-    updateContent(content.content_id, {
-      compliance_status: compliance.status,
-      compliance_notes: compliance.notes.join(" | "),
-    });
-    console.log(`Compliance check: ${compliance.status}`);
-    compliance.notes.forEach((n) => console.log(`  - ${n}`));
-    if (compliance.status === "blocked") {
-      updateContent(content.content_id, { production_status: "failed" });
-      console.error("BLOCKED by compliance check - production halted, nothing will be rendered or uploaded.");
+    try {
+      const result = await runProduce(opts.contentId, opts);
+      console.log(JSON.stringify(result, null, 2));
+    } catch (err) {
+      console.error(String((err as Error).message));
       closeDb();
       process.exit(1);
     }
-
-    const outDir = path.resolve(opts.dataDir, "render", content.content_id);
-    fs.mkdirSync(outDir, { recursive: true });
-
-    console.log("STEP 7 - generating voice-over...");
-    const defaultVoice = scriptDefaultVoice(script, channel.channel_id);
-    const timeline = await buildVoiceover(content.content_id, script, defaultVoice, path.resolve(opts.dataDir, "audio", content.content_id));
-    updateContent(content.content_id, { production_status: "voiced", duration_seconds: Math.round(timeline.totalDurationMs / 1000) });
-    console.log(`  voice-over ready: ${(timeline.totalDurationMs / 1000).toFixed(1)}s, ${timeline.scenes.length} scenes`);
-
-    console.log("STEP 5/6 - rendering animation...");
-    const characters = loadCharacterVisuals(channel.channel_id);
-    const silentVideo = path.join(outDir, "video_silent.mp4");
-    await renderSilentVideo(timeline, characters, silentVideo);
-    updateContent(content.content_id, { production_status: "rendered" });
-    console.log(`  silent render done: ${silentVideo}`);
-
-    console.log("STEP 8 - editing (mux voice-over + captions)...");
-    const finalVideo = path.join(outDir, "final.mp4");
-    await muxFinal(silentVideo, timeline.voiceoverFile, timeline.srtFile, finalVideo, opts.music);
-    updateContent(content.content_id, { production_status: "edited" });
-    console.log(`  final video: ${finalVideo}`);
-
-    console.log("STEP 9 - thumbnail...");
-    const thumbnail = path.join(outDir, "thumbnail.png");
-    if (opts.thumbnailText) {
-      const charName = opts.thumbnailCharacter ?? pickMostFrequentSpeaker(script, characters) ?? Object.keys(characters)[0];
-      if (!charName || !characters[charName]) {
-        console.error(`no character available to feature on the thumbnail (looked for: ${opts.thumbnailCharacter ?? "auto"})`);
-        process.exit(1);
-      }
-      const firstScene = script.scenes[0];
-      await renderViralThumbnail(
-        {
-          character: characters[charName],
-          expression: opts.thumbnailExpression,
-          environment: firstScene?.environment,
-          background: firstScene?.background,
-          lighting: firstScene?.lighting,
-          text: opts.thumbnailText,
-        },
-        thumbnail
-      );
-      console.log(`  viral thumbnail (featuring ${charName}): ${thumbnail}`);
-    } else {
-      const midpointMs = script.scenes.length > 1 ? timeline.scenes[Math.floor(timeline.scenes.length / 2)].startMs + 200 : 200;
-      await renderThumbnail(timeline, characters, midpointMs, thumbnail);
-      console.log(`  plain mid-scene thumbnail (pass --thumbnail-text for a CTR-oriented one): ${thumbnail}`);
-    }
-
-    updateContent(content.content_id, { production_status: "ready" });
-    logHistory({ channel_id: channel.channel_id, content_id: content.content_id, event: "produced", detail: finalVideo });
-
-    console.log("\nProduction complete. production_status=ready, compliance_status=" + compliance.status);
-    console.log(JSON.stringify({ finalVideo, thumbnail, srt: timeline.srtFile, durationSeconds: Math.round(timeline.totalDurationMs / 1000) }, null, 2));
     closeDb();
   });
 
@@ -359,42 +382,47 @@ program
     console.log(JSON.stringify(dailyQuotaReport(channel.channel_id, channel.timezone, opts.date), null, 2));
   });
 
+function buildReport(contentId: string) {
+  const content = getContent(contentId);
+  if (!content) throw new Error(`content not found: ${contentId}`);
+  const channel = getChannel(content.channel_id)!;
+  const schedule = getScheduleForContent(content.content_id);
+  return {
+    CHANNEL: channel.channel_name,
+    CONTENT: {
+      title: content.title,
+      content_type: content.content_type,
+      duration_seconds: content.duration_seconds,
+      topic: content.topic,
+    },
+    PRODUCTION: { production_status: content.production_status },
+    COMPLIANCE: { compliance_status: content.compliance_status, notes: content.compliance_notes },
+    UPLOAD: {
+      upload_status: content.youtube_video_id ? "uploaded" : "not uploaded",
+      youtube_video_id: content.youtube_video_id,
+      youtube_url: content.youtube_url,
+    },
+    SCHEDULER: schedule
+      ? {
+          scheduled_date: schedule.scheduled_date,
+          scheduled_time: schedule.scheduled_time,
+          timezone: schedule.timezone,
+          publication_status: schedule.publication_status,
+        }
+      : "not scheduled",
+  };
+}
+
 program
   .command("report")
   .requiredOption("--content-id <id>")
   .action((opts) => {
-    const content = getContent(opts.contentId);
-    if (!content) {
-      console.error(`content not found: ${opts.contentId}`);
+    try {
+      console.log(JSON.stringify(buildReport(opts.contentId), null, 2));
+    } catch (err) {
+      console.error(String((err as Error).message));
       process.exit(1);
     }
-    const channel = getChannel(content.channel_id)!;
-    const schedule = getScheduleForContent(content.content_id);
-    const report = {
-      CHANNEL: channel.channel_name,
-      CONTENT: {
-        title: content.title,
-        content_type: content.content_type,
-        duration_seconds: content.duration_seconds,
-        topic: content.topic,
-      },
-      PRODUCTION: { production_status: content.production_status },
-      COMPLIANCE: { compliance_status: content.compliance_status, notes: content.compliance_notes },
-      UPLOAD: {
-        upload_status: content.youtube_video_id ? "uploaded" : "not uploaded",
-        youtube_video_id: content.youtube_video_id,
-        youtube_url: content.youtube_url,
-      },
-      SCHEDULER: schedule
-        ? {
-            scheduled_date: schedule.scheduled_date,
-            scheduled_time: schedule.scheduled_time,
-            timezone: schedule.timezone,
-            publication_status: schedule.publication_status,
-          }
-        : "not scheduled",
-    };
-    console.log(JSON.stringify(report, null, 2));
   });
 
 program
@@ -403,6 +431,63 @@ program
   .action(async () => {
     await runDeviceAuthFlow();
   });
+
+interface UploadOptions {
+  description?: string;
+  tags?: string;
+  categoryId: string;
+  privacy: "private" | "unlisted" | "public";
+  publishAt?: string;
+  playlist?: string;
+  dataDir: string;
+}
+
+/**
+ * The shared core of `upload`: used both by the standalone `upload` command
+ * and by `publish`. Refuses anything not `ready`/`pass`, and never invents
+ * a success result - it only returns what the YouTube API actually gave back.
+ */
+async function runUpload(contentId: string, opts: UploadOptions) {
+  if (!hasStoredToken()) {
+    throw new Error("Not authorized yet. Run: cutemotion youtube-device-auth");
+  }
+  const content = getContent(contentId);
+  if (!content) throw new Error(`content not found: ${contentId}`);
+  if (content.production_status !== "ready" || content.compliance_status !== "pass") {
+    throw new Error(
+      `refusing to upload: production_status=${content.production_status}, compliance_status=${content.compliance_status} (must be ready/pass)`
+    );
+  }
+  const channel = getChannel(content.channel_id)!;
+  const outDir = path.resolve(opts.dataDir, "render", content.content_id);
+  const videoFile = path.join(outDir, "final.mp4");
+  const thumbnailFile = path.join(outDir, "thumbnail.png");
+  if (!fs.existsSync(videoFile)) {
+    throw new Error(`final video not found at ${videoFile} - run \`produce\` first`);
+  }
+
+  const result = await uploadVideo(videoFile, fs.existsSync(thumbnailFile) ? thumbnailFile : undefined, {
+    title: content.title ?? "Untitled",
+    description: opts.description ?? content.topic ?? "",
+    tags: opts.tags ? String(opts.tags).split(",").map((t: string) => t.trim()) : [],
+    categoryId: opts.categoryId,
+    privacyStatus: opts.privacy,
+    publishAt: opts.publishAt,
+    madeForKids: channel.is_made_for_kids === 1,
+    playlistId: opts.playlist,
+  });
+
+  updateContent(content.content_id, {
+    production_status: "uploaded",
+    youtube_video_id: result.videoId,
+    youtube_url: result.videoUrl,
+  });
+  const schedule = getScheduleForContent(content.content_id);
+  if (schedule) setPublicationStatus(schedule.schedule_id, "published");
+  logHistory({ channel_id: channel.channel_id, content_id: content.content_id, event: "uploaded", detail: result.videoUrl });
+
+  return result;
+}
 
 program
   .command("upload")
@@ -415,51 +500,140 @@ program
   .option("--playlist <id>", "playlist id to add the video to")
   .option("--data-dir <dir>", "working directory used by `produce`", "data")
   .action(async (opts) => {
-    if (!hasStoredToken()) {
-      console.error("Not authorized yet. Run: cutemotion youtube-device-auth");
+    try {
+      const result = await runUpload(opts.contentId, opts);
+      console.log(JSON.stringify(result, null, 2));
+    } catch (err) {
+      console.error(String((err as Error).message));
       process.exit(1);
     }
-    const content = getContent(opts.contentId);
-    if (!content) {
-      console.error(`content not found: ${opts.contentId}`);
+  });
+
+interface PublishOptions {
+  type: "landscape" | "short";
+  title: string;
+  topic: string;
+  scriptFile: string;
+  channel?: string;
+  music?: string;
+  dataDir: string;
+  thumbnailText?: string;
+  thumbnailCharacter?: string;
+  thumbnailExpression: Expression;
+  description?: string;
+  tags?: string;
+  categoryId: string;
+  privacy: "private" | "unlisted" | "public";
+  playlist?: string;
+}
+
+program
+  .command("publish")
+  .description(
+    "One command, start to finish: save the script, produce (compliance -> voice-over -> render -> mux -> thumbnail), " +
+      "book the next free schedule slot, and upload to YouTube if authorized - all in a single process."
+  )
+  .requiredOption("--type <type>", "landscape|short")
+  .requiredOption("--title <title>", "video title (already the winning candidate from the viral-title step)")
+  .requiredOption("--topic <topic>", "short topic slug, used for duplicate detection")
+  .requiredOption("--script-file <path>", "path to script JSON ({ scenes: [...] })")
+  .requiredOption("--thumbnail-text <text>", "short bold caption (2-5 words) for the CTR-oriented thumbnail")
+  .option("--thumbnail-character <name>", "character to feature on the thumbnail; defaults to the most frequent speaker")
+  .option("--thumbnail-expression <expr>", "happy|curious|surprised|neutral", "surprised")
+  .option("--channel <channelId>")
+  .option("--music <file>", "optional licensed background-music file to mix in at low volume")
+  .option("--data-dir <dir>", "working directory for audio/render output", "data")
+  .option("--description <text>", "YouTube description; defaults to the topic")
+  .option("--tags <csv>", "comma-separated YouTube tags")
+  .option("--category-id <id>", "YouTube category id", "1")
+  .option("--privacy <status>", "private|unlisted|public, used only if upload ends up not time-scheduled", "private")
+  .option("--playlist <id>", "playlist id to add the video to")
+  .action(async (opts: PublishOptions) => {
+    if (opts.type !== "landscape" && opts.type !== "short") {
+      console.error("--type must be 'landscape' or 'short'");
       process.exit(1);
     }
-    if (content.production_status !== "ready" || content.compliance_status !== "pass") {
+    const channel = resolveChannel(opts.channel);
+
+    console.log("=== 1/4 save-script ===");
+    const raw = fs.readFileSync(path.resolve(opts.scriptFile), "utf-8");
+    const script: Script = JSON.parse(raw);
+    if (!Array.isArray(script.scenes) || script.scenes.length === 0) {
+      console.error("script file must contain a non-empty 'scenes' array");
+      process.exit(1);
+    }
+    const knownCharacters = listCharacters(channel.channel_id);
+    const speakerNames = new Set(script.scenes.flatMap((s) => s.lines.map((l) => l.speaker)));
+    const characterIds = knownCharacters.filter((c) => speakerNames.has(c.character_name)).map((c) => c.character_id);
+    let content = createContent({
+      channel_id: channel.channel_id,
+      title: opts.title,
+      topic: opts.topic,
+      content_type: opts.type,
+      script: JSON.stringify(script),
+      duration_seconds: null,
+      character_ids: JSON.stringify(characterIds),
+    });
+    updateContent(content.content_id, { production_status: "scripted" });
+    logHistory({ channel_id: channel.channel_id, content_id: content.content_id, topic: opts.topic, event: "script_saved" });
+    console.log(`content_id: ${content.content_id}`);
+
+    console.log("\n=== 2/4 produce ===");
+    let produced;
+    try {
+      produced = await runProduce(content.content_id, opts);
+    } catch (err) {
+      if (err instanceof ProduceBlockedError) {
+        console.error(err.message);
+        console.log("\n" + JSON.stringify(buildReport(content.content_id), null, 2));
+        closeDb();
+        process.exit(1);
+      }
+      throw err;
+    }
+    if (produced.complianceStatus === "needs_revision") {
       console.error(
-        `refusing to upload: production_status=${content.production_status}, compliance_status=${content.compliance_status} (must be ready/pass)`
+        "\ncompliance_status=needs_revision - stopping before schedule/upload. Review compliance_notes, " +
+          "rewrite the script if needed, and re-run `publish` on a fresh script rather than forcing this one through."
       );
-      process.exit(1);
-    }
-    const channel = getChannel(content.channel_id)!;
-    const outDir = path.resolve(opts.dataDir, "render", content.content_id);
-    const videoFile = path.join(outDir, "final.mp4");
-    const thumbnailFile = path.join(outDir, "thumbnail.png");
-    if (!fs.existsSync(videoFile)) {
-      console.error(`final video not found at ${videoFile} - run \`produce\` first`);
+      console.log("\n" + JSON.stringify(buildReport(content.content_id), null, 2));
+      closeDb();
       process.exit(1);
     }
 
-    const result = await uploadVideo(videoFile, fs.existsSync(thumbnailFile) ? thumbnailFile : undefined, {
-      title: content.title ?? "Untitled",
-      description: opts.description ?? content.topic ?? "",
-      tags: opts.tags ? String(opts.tags).split(",").map((t: string) => t.trim()) : [],
-      categoryId: opts.categoryId,
-      privacyStatus: opts.privacy,
-      publishAt: opts.publishAt,
-      madeForKids: channel.is_made_for_kids === 1,
-      playlistId: opts.playlist,
-    });
+    console.log("\n=== 3/4 schedule ===");
+    content = getContent(content.content_id)!;
+    const schedule = scheduleContent(content);
+    console.log(JSON.stringify(schedule, null, 2));
 
-    updateContent(content.content_id, {
-      production_status: "uploaded",
-      youtube_video_id: result.videoId,
-      youtube_url: result.videoUrl,
-    });
-    const schedule = getScheduleForContent(content.content_id);
-    if (schedule) setPublicationStatus(schedule.schedule_id, "published");
-    logHistory({ channel_id: channel.channel_id, content_id: content.content_id, event: "uploaded", detail: result.videoUrl });
+    console.log("\n=== 4/4 upload ===");
+    if (!hasStoredToken()) {
+      console.log(
+        "YouTube not authorized yet - stopping here. The video is produced and locally scheduled " +
+          `(${produced.finalVideo}). Run \`cutemotion youtube-device-auth\` once credentials are set up, ` +
+          `then \`cutemotion upload --content-id ${content.content_id} --publish-at ${zonedTimeToUtcIso(
+            schedule.scheduled_date,
+            schedule.scheduled_time,
+            schedule.timezone
+          )}\`.`
+      );
+    } else {
+      const publishAt = zonedTimeToUtcIso(schedule.scheduled_date, schedule.scheduled_time, schedule.timezone);
+      const result = await runUpload(content.content_id, {
+        description: opts.description,
+        tags: opts.tags,
+        categoryId: opts.categoryId,
+        privacy: opts.privacy,
+        publishAt,
+        playlist: opts.playlist,
+        dataDir: opts.dataDir,
+      });
+      console.log(JSON.stringify(result, null, 2));
+    }
 
-    console.log(JSON.stringify(result, null, 2));
+    console.log("\n=== final report ===");
+    console.log(JSON.stringify(buildReport(content.content_id), null, 2));
+    closeDb();
   });
 
 program.parseAsync(process.argv).then(() => closeDb());

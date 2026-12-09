@@ -97,42 +97,48 @@ Run `recent-topics --limit 50` first and never repeat a topic already in that li
    "BUNGA AJAIB!?" or "KENAPA LAYU?") - this becomes `--thumbnail-text`. Pick which character
    should be featured (usually whoever has the most emotionally expressive moment) and an
    expression (`happy|curious|surprised`) that matches the hook's tone.
-5. `save-script --type short|landscape --title "<winning title>" --topic "<slug>" --script-file data/scripts/<slug>.json`.
-   Keep the returned `content_id`.
-6. `produce --content-id <id> --thumbnail-text "<caption>" --thumbnail-character <name> --thumbnail-expression <happy|curious|surprised>`.
-   This runs compliance check -> voice-over -> render -> mux -> thumbnail, in order, updating
-   `production_status` at each step. Passing `--thumbnail-text` makes it render the bold,
-   zoomed, CTR-oriented thumbnail (`Thumbnail` composition); omitting it silently falls back to
-   a plain mid-scene screenshot, so always pass it.
-   - If it prints `Compliance check: blocked`, STOP. Do not retry the same script. Tell the
-     user what was flagged and either rewrite the script to remove it or ask them how to
-     proceed. Never upload blocked content.
-   - If `needs_revision`, use your judgment: revise the script and re-run `save-script` +
-     `produce` on a fresh content row, or surface the flagged lines to the user.
-   - To try a different caption/character/expression without re-rendering the whole video,
-     use `render-thumbnail --content-id <id> --text "..." [--character ...] [--expression ...]`
-     instead of re-running `produce`.
-7. `schedule --content-id <id>`. This books the next free slot under the daily quota (max 1
-   landscape + 3 Shorts per day, oldest-first, no duplicates) and returns the exact
-   `scheduled_date`/`scheduled_time`/`timezone`. If it throws (not `ready`/`pass` yet), fix
-   production first - never work around the scheduler.
-8. **Check YouTube authorization**: if `data/youtube-token.json` doesn't exist, the channel
-   hasn't connected YouTube yet. Stop here and tell the user the video is produced and locally
-   scheduled (give them the file paths under `data/render/<content_id>/`), and that uploading
-   needs one-time setup: a Google Cloud OAuth client (YouTube Data API v3 enabled, OAuth client
-   type "TVs and Limited Input devices"), its id/secret saved to
-   `data/youtube-credentials.json` (or `GOOGLE_OAUTH_CLIENT_ID`/`GOOGLE_OAUTH_CLIENT_SECRET`
-   env vars), then `youtube-device-auth` once. Also remind them the sandbox's network
-   allowlist needs `oauth2.googleapis.com`, `www.googleapis.com` and `accounts.google.com`
-   before any of this can reach Google - propose that network change (via the environment
-   tools) only once they're actually ready to authorize, not speculatively.
-9. If authorized, write the rest of the SEO (description/tags/keywords) yourself from the
-   story (the title is already set from step 4), then:
-   `upload --content-id <id> --description "..." --tags "a,b,c" --publish-at <schedule's date+time converted to UTC ISO8601>`.
-   Only treat the upload as real once this prints a `videoId`/`videoUrl` - never state a video
-   is live or scheduled on YouTube without that confirmation.
-10. `report --content-id <id>` and paste its JSON back to the user as the final report, in the
-    CHANNEL / CONTENT / PRODUCTION / COMPLIANCE / UPLOAD / SCHEDULER shape it already returns.
+5. Write the rest of the SEO yourself from the story: a `--description` and comma-separated
+   `--tags`.
+6. **Run the whole rest of the pipeline in one command - this is the "1 command" entry point**:
+   ```
+   npx tsx src/cli/index.ts publish \
+     --type short|landscape --title "<winning title>" --topic "<slug>" \
+     --script-file data/scripts/<slug>.json \
+     --thumbnail-text "<caption>" --thumbnail-character <name> --thumbnail-expression <happy|curious|surprised> \
+     --description "<SEO description>" --tags "a,b,c"
+   ```
+   In one process this: saves the script, runs compliance -> voice-over -> render -> mux ->
+   thumbnail, books the next free schedule slot under the daily quota, and uploads to YouTube
+   with that slot converted to a UTC `publishAt` **if** `data/youtube-token.json` already
+   exists - then prints the final report. Do not call `save-script`/`produce`/`schedule`/
+   `upload` one at a time yourself for a normal run; `publish` already chains them in the right
+   order and order matters (e.g. scheduling before uploading, refusing to upload anything that
+   isn't `ready`/`pass`). Read its final report and relay it to the user:
+   - If it stops after step 2/4 with `Compliance check: blocked` or `needs_revision`, do not
+     retry the same script. Tell the user what was flagged; rewrite the script and run
+     `publish` again on a fresh script, or surface it to the user. Never force it through.
+   - If it stops after step 4/4 saying YouTube isn't authorized, tell the user the video is
+     produced and locally scheduled (give them the `data/render/<content_id>/` paths) and that
+     uploading needs one-time setup: a Google Cloud OAuth client (YouTube Data API v3 enabled,
+     type "TVs and Limited Input devices"), its id/secret saved to
+     `data/youtube-credentials.json` (or `GOOGLE_OAUTH_CLIENT_ID`/`GOOGLE_OAUTH_CLIENT_SECRET`
+     env vars), then `youtube-device-auth` once. Also remind them the sandbox's network
+     allowlist needs `oauth2.googleapis.com`, `www.googleapis.com` and `accounts.google.com`
+     before any of this can reach Google - propose that network change only once they're
+     actually ready to authorize, not speculatively. Once authorized, re-run the exact same
+     `publish` command the skill printed (it's idempotent about re-uploading only if you pass
+     the same already-produced content - in practice, for a video that already has
+     `production_status=ready`, use `upload --content-id <id> --publish-at ...` directly
+     instead of re-running `publish`, since `publish` always creates a fresh content row).
+   - Only ever report the video as "uploaded" or "scheduled on YouTube" once `publish` (or
+     `upload`) actually printed a `videoId`/`videoUrl` - never state that from assumption.
+   - Paste the final report's JSON back to the user as-is (CHANNEL / CONTENT / PRODUCTION /
+     COMPLIANCE / UPLOAD / SCHEDULER).
+
+   The granular commands (`save-script`, `produce`, `schedule`, `upload`, `report`,
+   `render-thumbnail`) still exist and are useful for debugging a stuck piece of content or
+   iterating on just the thumbnail - but a normal `/generate_video`/`/generate_short` run should
+   be this one `publish` call, not four separate ones.
 
 ## Hard rules (do not bend these even if asked)
 
