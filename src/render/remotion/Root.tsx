@@ -2,16 +2,26 @@ import React from "react";
 import { Composition } from "remotion";
 import { z } from "zod";
 import { Episode, type EpisodeProps } from "./Episode";
+import { Thumbnail, type ThumbnailProps } from "./Thumbnail";
 
 const FPS = 30;
 const WIDTH = 1920;
 const HEIGHT = 1080;
 
-// Loose schema: the real shape is `EpisodeProps` (see Episode.tsx); Remotion
-// only needs a zod object here to type-check `calculateMetadata`.
+// Loose schemas: the real shapes are `EpisodeProps`/`ThumbnailProps`;
+// Remotion only needs a zod object here to type-check `calculateMetadata`.
 const episodeSchema = z.object({
   timeline: z.any(),
   characters: z.any(),
+});
+
+const thumbnailSchema = z.object({
+  character: z.any(),
+  expression: z.any(),
+  environment: z.any(),
+  background: z.any(),
+  lighting: z.any(),
+  text: z.any(),
 });
 
 const defaultProps: EpisodeProps = {
@@ -19,22 +29,43 @@ const defaultProps: EpisodeProps = {
   characters: {},
 };
 
+const thumbnailDefaultProps: ThumbnailProps = {
+  character: { primary: "#4C8BF5", secondary: "#FFD166", shape: "blob" },
+  expression: "surprised",
+  environment: undefined,
+  background: undefined,
+  lighting: undefined,
+  text: "WOW!",
+};
+
 export const RemotionRoot: React.FC = () => {
   return (
-    <Composition<typeof episodeSchema, EpisodeProps>
-      id="Episode"
-      component={Episode}
-      width={WIDTH}
-      height={HEIGHT}
-      fps={FPS}
-      durationInFrames={Math.round((defaultProps.timeline.totalDurationMs / 1000) * FPS) || 1}
-      schema={episodeSchema}
-      defaultProps={defaultProps}
-      calculateMetadata={({ props }) => {
-        const timeline = props.timeline as EpisodeProps["timeline"];
-        const durationInFrames = Math.max(1, Math.round((timeline.totalDurationMs / 1000) * FPS));
-        return { durationInFrames, fps: FPS, width: WIDTH, height: HEIGHT };
-      }}
-    />
+    <>
+      <Composition<typeof episodeSchema, EpisodeProps>
+        id="Episode"
+        component={Episode}
+        width={WIDTH}
+        height={HEIGHT}
+        fps={FPS}
+        durationInFrames={Math.round((defaultProps.timeline.totalDurationMs / 1000) * FPS) || 1}
+        schema={episodeSchema}
+        defaultProps={defaultProps}
+        calculateMetadata={({ props }) => {
+          const timeline = props.timeline as EpisodeProps["timeline"];
+          const durationInFrames = Math.max(1, Math.round((timeline.totalDurationMs / 1000) * FPS));
+          return { durationInFrames, fps: FPS, width: WIDTH, height: HEIGHT };
+        }}
+      />
+      <Composition<typeof thumbnailSchema, ThumbnailProps>
+        id="Thumbnail"
+        component={Thumbnail}
+        width={1280}
+        height={720}
+        fps={FPS}
+        durationInFrames={1}
+        schema={thumbnailSchema}
+        defaultProps={thumbnailDefaultProps}
+      />
+    </>
   );
 };

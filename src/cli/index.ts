@@ -19,7 +19,7 @@ import {
 import { dailyQuotaReport, scheduleContent } from "../db/scheduler.js";
 import { closeDb } from "../db/db.js";
 import { buildVoiceover, type Script } from "../tts/voiceover.js";
-import { renderSilentVideo, renderThumbnail } from "../render/render.js";
+import { renderSilentVideo, renderThumbnail, renderViralThumbnail } from "../render/render.js";
 import { muxFinal } from "../render/mux.js";
 import { runComplianceCheck } from "../policy/check.js";
 import { runDeviceAuthFlow, hasStoredToken } from "../youtube/auth.js";
@@ -187,11 +187,29 @@ function scriptDefaultVoice(script: Script, channelId: string): string {
   return "en-US-AriaNeural";
 }
 
+function pickMostFrequentSpeaker(script: Script, characters: Record<string, CharacterVisual>): string | undefined {
+  const counts: Record<string, number> = {};
+  for (const scene of script.scenes) {
+    for (const line of scene.lines) {
+      if (line.speaker !== "narrator" && characters[line.speaker]) {
+        counts[line.speaker] = (counts[line.speaker] ?? 0) + 1;
+      }
+    }
+  }
+  return Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0];
+}
+
 program
   .command("produce")
   .requiredOption("--content-id <id>", "content_id from save-script")
   .option("--music <file>", "optional licensed background-music file to mix in at low volume")
   .option("--data-dir <dir>", "working directory for audio/render output", "data")
+  .option(
+    "--thumbnail-text <text>",
+    "short bold caption (2-5 words) for a CTR-oriented thumbnail, e.g. 'BUNGA AJAIB!?'. Omit to fall back to a plain mid-scene screenshot."
+  )
+  .option("--thumbnail-character <name>", "character to feature on the thumbnail; defaults to the most frequent speaker")
+  .option("--thumbnail-expression <expr>", "happy|curious|surprised|neutral", "surprised")
   .action(async (opts) => {
     const content = getContent(opts.contentId);
     if (!content) {
@@ -238,16 +256,79 @@ program
     console.log(`  final video: ${finalVideo}`);
 
     console.log("STEP 9 - thumbnail...");
-    const midpointMs = script.scenes.length > 1 ? timeline.scenes[Math.floor(timeline.scenes.length / 2)].startMs + 200 : 200;
     const thumbnail = path.join(outDir, "thumbnail.png");
-    await renderThumbnail(timeline, characters, midpointMs, thumbnail);
-    console.log(`  thumbnail: ${thumbnail}`);
+    if (opts.thumbnailText) {
+      const charName = opts.thumbnailCharacter ?? pickMostFrequentSpeaker(script, characters) ?? Object.keys(characters)[0];
+      if (!charName || !characters[charName]) {
+        console.error(`no character available to feature on the thumbnail (looked for: ${opts.thumbnailCharacter ?? "auto"})`);
+        process.exit(1);
+      }
+      const firstScene = script.scenes[0];
+      await renderViralThumbnail(
+        {
+          character: characters[charName],
+          expression: opts.thumbnailExpression,
+          environment: firstScene?.environment,
+          background: firstScene?.background,
+          lighting: firstScene?.lighting,
+          text: opts.thumbnailText,
+        },
+        thumbnail
+      );
+      console.log(`  viral thumbnail (featuring ${charName}): ${thumbnail}`);
+    } else {
+      const midpointMs = script.scenes.length > 1 ? timeline.scenes[Math.floor(timeline.scenes.length / 2)].startMs + 200 : 200;
+      await renderThumbnail(timeline, characters, midpointMs, thumbnail);
+      console.log(`  plain mid-scene thumbnail (pass --thumbnail-text for a CTR-oriented one): ${thumbnail}`);
+    }
 
     updateContent(content.content_id, { production_status: "ready" });
     logHistory({ channel_id: channel.channel_id, content_id: content.content_id, event: "produced", detail: finalVideo });
 
     console.log("\nProduction complete. production_status=ready, compliance_status=" + compliance.status);
     console.log(JSON.stringify({ finalVideo, thumbnail, srt: timeline.srtFile, durationSeconds: Math.round(timeline.totalDurationMs / 1000) }, null, 2));
+    closeDb();
+  });
+
+program
+  .command("render-thumbnail")
+  .description("Iterate on a CTR-oriented thumbnail without re-running the whole production")
+  .requiredOption("--content-id <id>")
+  .requiredOption("--text <text>", "short bold caption (2-5 words), e.g. 'BUNGA AJAIB!?'")
+  .option("--character <name>", "character to feature; defaults to the most frequent speaker")
+  .option("--expression <expr>", "happy|curious|surprised|neutral", "surprised")
+  .option("--data-dir <dir>", "", "data")
+  .option("--out <path>", "output png path; defaults to data/render/<id>/thumbnail.png")
+  .action(async (opts) => {
+    const content = getContent(opts.contentId);
+    if (!content) {
+      console.error(`content not found: ${opts.contentId}`);
+      process.exit(1);
+    }
+    const channel = getChannel(content.channel_id)!;
+    const characters = loadCharacterVisuals(channel.channel_id);
+    const script: Script = JSON.parse(content.script!);
+    const charName = opts.character ?? pickMostFrequentSpeaker(script, characters) ?? Object.keys(characters)[0];
+    if (!charName || !characters[charName]) {
+      console.error(`no character available to feature on the thumbnail (looked for: ${opts.character ?? "auto"})`);
+      process.exit(1);
+    }
+    const firstScene = script.scenes[0];
+    const outFile = opts.out ?? path.join(path.resolve(opts.dataDir, "render", content.content_id), "thumbnail.png");
+    fs.mkdirSync(path.dirname(outFile), { recursive: true });
+
+    await renderViralThumbnail(
+      {
+        character: characters[charName],
+        expression: opts.expression,
+        environment: firstScene?.environment,
+        background: firstScene?.background,
+        lighting: firstScene?.lighting,
+        text: opts.text,
+      },
+      outFile
+    );
+    console.log(JSON.stringify({ thumbnail: outFile, character: charName }, null, 2));
     closeDb();
   });
 

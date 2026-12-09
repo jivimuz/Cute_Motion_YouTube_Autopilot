@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Timeline } from "../tts/voiceover.js";
 import type { CharacterVisual } from "./remotion/Scene.js";
+import type { ThumbnailProps } from "./remotion/Thumbnail.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ENTRY = path.resolve(__dirname, "remotion/index.ts");
@@ -47,8 +48,34 @@ export async function renderSilentVideo(
 }
 
 /**
- * Renders one frame of the real character art as a thumbnail (STEP 9).
- * `atMs` should point at an expressive, representative moment of the story.
+ * Renders a dedicated, CTR-oriented thumbnail (bold caption text, zoomed
+ * exaggerated-expression character, darkened scenery) - the "viral
+ * thumbnail" generator. Prefer this over `renderThumbnail` below.
+ */
+export async function renderViralThumbnail(props: ThumbnailProps, outFile: string): Promise<string> {
+  const serveUrl = await getServeUrl();
+
+  const composition = await selectComposition({
+    serveUrl,
+    id: "Thumbnail",
+    inputProps: props,
+  });
+
+  await renderStill({
+    serveUrl,
+    composition,
+    output: outFile,
+    inputProps: props,
+    frame: 0,
+  });
+
+  return outFile;
+}
+
+/**
+ * Plain fallback: renders one frame of the real character art as a
+ * thumbnail (no caption text, no zoom) when no thumbnail text was
+ * supplied. `atMs` should point at an expressive, representative moment.
  */
 export async function renderThumbnail(
   timeline: Timeline,

@@ -44,7 +44,21 @@ Run `recent-topics --limit 50` first and never repeat a topic already in that li
    channel's existing characters (add a new one with `add-character` only if the story truly
    needs it). Keep language simple and age-appropriate; avoid repeating the same plot shape
    episode after episode.
-2. **Write the script as JSON** matching this shape and save it to `data/scripts/<slug>.json`:
+2. **Write an explicit hook first, before the rest of the script.** The first line spoken
+   (scene 1, first `lines` entry) must grab attention in the first 2-4 seconds - no slow
+   "once upon a time" preamble. Use one of these patterns, whichever fits the story:
+   - **Mid-action/surprise**: open on the problem already happening ("Tiba-tiba, semua bunga
+     BIMO layu dalam semalam!") instead of a calm establishing line.
+   - **Direct question to the viewer/character**: "Kenapa bunganya bisa layu secepat ini?"
+   - **Bold claim or stakes**: state what's at risk or what's about to happen and why it
+     matters, in one short sentence.
+   - **Visual payoff teased in dialogue**: hint at something surprising that resolves later
+     ("Ada satu cara ajaib buat nyelametin bunga ini...").
+   Write this hook line down explicitly before drafting the rest of scene 1, and make sure the
+   very first thing rendered (character expression + first line) matches it - e.g. pair it with
+   `"expression": "surprised"` or `"curious"`, not `"neutral"`. Never let the hook misrepresent
+   what actually happens later in the story (that's a thumbnail/title problem too - see step 7).
+3. **Write the script as JSON** matching this shape and save it to `data/scripts/<slug>.json`:
    ```json
    {
      "scenes": [
@@ -66,20 +80,43 @@ Run `recent-topics --limit 50` first and never repeat a topic already in that li
    6-12 short lines total (fits under 3 minutes incl. ~0.4s gaps); a **landscape** episode
    (15-25 min) needs a real multi-scene story - budget roughly 90-160 lines across 15-30 scenes.
    Building that many scenes/lines for a landscape episode takes a while to render; say so.
-3. `save-script --type short|landscape --title "..." --topic "<slug>" --script-file data/scripts/<slug>.json`.
+4. **Generate 3-5 candidate viral titles, then a thumbnail caption, before saving anything.**
+   This is the "viral generator" step - do it explicitly, don't skip straight to a generic
+   title. For each candidate, apply one concrete high-CTR pattern:
+   - **Curiosity gap**: name the topic but withhold the outcome ("BIMO Lupa Siram Bunga...
+     Sampai LULU Datang!").
+   - **Question**: turn the hook into a direct question ("Kenapa Bunga BIMO Layu Semalam?").
+   - **Number/outcome**: if the story has a count or a clear result, lead with it ("1 Cara
+     Ajaib Bikin Bunga Layu Jadi Mekar Lagi").
+   - **Contrast/emotion**: pair an emotional beat with the resolution ("Sedih Jadi Bahagia:
+     Kisah BIMO dan LULU").
+   Pick the strongest candidate that still **accurately** represents the story - a title or
+   thumbnail that promises something the video doesn't deliver is misleading/clickbait and is
+   explicitly against the channel's rules, never do that even if it would likely get more
+   clicks. From the winning title, derive a short (2-5 word) ALL-CAPS thumbnail caption (e.g.
+   "BUNGA AJAIB!?" or "KENAPA LAYU?") - this becomes `--thumbnail-text`. Pick which character
+   should be featured (usually whoever has the most emotionally expressive moment) and an
+   expression (`happy|curious|surprised`) that matches the hook's tone.
+5. `save-script --type short|landscape --title "<winning title>" --topic "<slug>" --script-file data/scripts/<slug>.json`.
    Keep the returned `content_id`.
-4. `produce --content-id <id>`. This runs compliance check -> voice-over -> render -> mux ->
-   thumbnail, in order, updating `production_status` at each step.
+6. `produce --content-id <id> --thumbnail-text "<caption>" --thumbnail-character <name> --thumbnail-expression <happy|curious|surprised>`.
+   This runs compliance check -> voice-over -> render -> mux -> thumbnail, in order, updating
+   `production_status` at each step. Passing `--thumbnail-text` makes it render the bold,
+   zoomed, CTR-oriented thumbnail (`Thumbnail` composition); omitting it silently falls back to
+   a plain mid-scene screenshot, so always pass it.
    - If it prints `Compliance check: blocked`, STOP. Do not retry the same script. Tell the
      user what was flagged and either rewrite the script to remove it or ask them how to
      proceed. Never upload blocked content.
    - If `needs_revision`, use your judgment: revise the script and re-run `save-script` +
      `produce` on a fresh content row, or surface the flagged lines to the user.
-5. `schedule --content-id <id>`. This books the next free slot under the daily quota (max 1
+   - To try a different caption/character/expression without re-rendering the whole video,
+     use `render-thumbnail --content-id <id> --text "..." [--character ...] [--expression ...]`
+     instead of re-running `produce`.
+7. `schedule --content-id <id>`. This books the next free slot under the daily quota (max 1
    landscape + 3 Shorts per day, oldest-first, no duplicates) and returns the exact
    `scheduled_date`/`scheduled_time`/`timezone`. If it throws (not `ready`/`pass` yet), fix
    production first - never work around the scheduler.
-6. **Check YouTube authorization**: if `data/youtube-token.json` doesn't exist, the channel
+8. **Check YouTube authorization**: if `data/youtube-token.json` doesn't exist, the channel
    hasn't connected YouTube yet. Stop here and tell the user the video is produced and locally
    scheduled (give them the file paths under `data/render/<content_id>/`), and that uploading
    needs one-time setup: a Google Cloud OAuth client (YouTube Data API v3 enabled, OAuth client
@@ -89,13 +126,13 @@ Run `recent-topics --limit 50` first and never repeat a topic already in that li
    allowlist needs `oauth2.googleapis.com`, `www.googleapis.com` and `accounts.google.com`
    before any of this can reach Google - propose that network change (via the environment
    tools) only once they're actually ready to authorize, not speculatively.
-7. If authorized, write real SEO (title/description/tags/keywords) yourself from the story,
-   then:
+9. If authorized, write the rest of the SEO (description/tags/keywords) yourself from the
+   story (the title is already set from step 4), then:
    `upload --content-id <id> --description "..." --tags "a,b,c" --publish-at <schedule's date+time converted to UTC ISO8601>`.
    Only treat the upload as real once this prints a `videoId`/`videoUrl` - never state a video
    is live or scheduled on YouTube without that confirmation.
-8. `report --content-id <id>` and paste its JSON back to the user as the final report, in the
-   CHANNEL / CONTENT / PRODUCTION / COMPLIANCE / UPLOAD / SCHEDULER shape it already returns.
+10. `report --content-id <id>` and paste its JSON back to the user as the final report, in the
+    CHANNEL / CONTENT / PRODUCTION / COMPLIANCE / UPLOAD / SCHEDULER shape it already returns.
 
 ## Hard rules (do not bend these even if asked)
 
@@ -108,3 +145,6 @@ Run `recent-topics --limit 50` first and never repeat a topic already in that li
   slots happen.
 - Treat the compliance checker as a first-pass keyword screen only, not a guarantee of
   YouTube policy compliance or monetization eligibility - say this plainly if the user asks.
+- A hook, title or thumbnail must never promise something the video doesn't actually contain.
+  "Viral" means a strong, honest hook/title/thumbnail picked from the patterns above - never
+  misleading clickbait, even if asked for.
