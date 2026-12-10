@@ -115,7 +115,7 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
           skyTop={c1}
           skyBottom={c2}
         />
-        <AbsoluteFill style={{ justifyContent: "center", alignItems: "flex-end", flexDirection: "row", gap: 160, paddingBottom: 175 }}>
+        <AbsoluteFill style={{ justifyContent: "center", alignItems: "flex-end", flexDirection: "row", gap: 90, paddingBottom: 150 }}>
           {speakerNames.length === 0 &&
             Object.keys(characters)
               .slice(0, 1)

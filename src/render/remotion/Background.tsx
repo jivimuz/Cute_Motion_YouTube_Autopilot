@@ -201,6 +201,61 @@ function Ground({ kind, frame }: { kind: SceneryKind; frame: number }) {
   return <rect x={0} y={900} width={1920} height={180} fill={color} />;
 }
 
+// Soft rolling hills on the horizon - a cheap atmospheric-perspective depth
+// cue so a plain meadow isn't just empty sky down to a flat ground line.
+function Hills() {
+  return (
+    <>
+      <ellipse cx={-60} cy={965} rx={560} ry={150} fill="#9FD1AE" opacity={0.65} />
+      <ellipse cx={560} cy={945} rx={600} ry={125} fill="#8FCB9A" opacity={0.55} />
+      <ellipse cx={1420} cy={955} rx={560} ry={140} fill="#9FD1AE" opacity={0.6} />
+      <ellipse cx={2000} cy={940} rx={580} ry={120} fill="#8FCB9A" opacity={0.5} />
+    </>
+  );
+}
+
+// A small cluster of background trees, muted and smaller-scale than the
+// dedicated "forest" trees, so a default meadow scene still reads as a
+// real landscape instead of just a strip of grass under empty sky.
+function DistantTrees({ frame }: { frame: number }) {
+  const tree = (x: number, s: number, key: string, phase: number) => {
+    const sway = Math.sin(frame / 55 + phase) * 1.4;
+    return (
+      <g key={key} transform={`translate(${x} 892) scale(${s}) rotate(${sway})`} opacity={0.8}>
+        <rect x={-4} y={-20} width={8} height={26} fill="#8A7A5C" />
+        <circle cx={0} cy={-36} r={24} fill="#6FA36A" />
+        <circle cx={-16} cy={-26} r={16} fill="#79B074" />
+        <circle cx={16} cy={-26} r={16} fill="#79B074" />
+      </g>
+    );
+  };
+  return (
+    <>
+      {tree(460, 0.85, "dt1", 0)}
+      {tree(540, 0.6, "dt2", 1.4)}
+      {tree(1400, 0.7, "dt3", 2.1)}
+      {tree(1470, 0.5, "dt4", 0.6)}
+    </>
+  );
+}
+
+// A small cottage landmark so the background has a focal point/sense of
+// scale, not just procedural plants against an empty sky.
+function Cottage() {
+  return (
+    <g transform="translate(1660 900)">
+      <ellipse cx={0} cy={6} rx={110} ry={16} fill="#00000018" />
+      <rect x={-72} y={-112} width={144} height={112} fill="#F2E3C9" />
+      <polygon points="-88,-112 0,-182 88,-112" fill="#C97B5A" />
+      <rect x={-19} y={-56} width={38} height={56} fill="#8A5A36" />
+      <circle cx={10} cy={-28} r={2.4} fill="#F2E3C9" />
+      <rect x={-54} y={-86} width={28} height={28} fill="#BFE4FF" stroke="#8A5A36" strokeWidth={3} />
+      <rect x={26} y={-86} width={28} height={28} fill="#BFE4FF" stroke="#8A5A36" strokeWidth={3} />
+      <rect x={58} y={-168} width={14} height={32} fill="#9E9E9E" />
+    </g>
+  );
+}
+
 function Scenery({ kind, frame }: { kind: SceneryKind; frame: number }) {
   if (kind === "forest") {
     const tree = (x: number, s: number, key: string, phase: number) => {
@@ -241,6 +296,9 @@ function Scenery({ kind, frame }: { kind: SceneryKind; frame: number }) {
     const colors = ["#F2879E", "#F7C6D9", "#FFFFFF", "#F6A5C0"];
     return (
       <>
+        {kind !== "island" && <Hills />}
+        {kind !== "island" && <DistantTrees frame={frame} />}
+        {kind !== "island" && <Cottage />}
         {[180, 340, 1560, 1720, 1420].map((x, i) => flower(x, colors[i % colors.length], `f${i}`, i * 1.1))}
       </>
     );

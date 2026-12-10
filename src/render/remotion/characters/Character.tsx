@@ -144,8 +144,8 @@ export const Character: React.FC<CharacterProps> = ({
 
   return (
     <svg
-      width={260}
-      height={240}
+      width={380}
+      height={351}
       viewBox="-30 -20 260 240"
       style={{
         opacity: entranceOpacity,
