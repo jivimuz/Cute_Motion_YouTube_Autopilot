@@ -2,6 +2,7 @@ import React from "react";
 import { AbsoluteFill, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
 import { Character, type CharacterShape, type Expression } from "./characters/Character";
 import { SceneBackground, pickSkyGradient } from "./Background";
+import { pickConcept, ConceptIllustration } from "./illustrations/Concept";
 import type { TimelineScene } from "../../tts/voiceover.js";
 
 export interface CharacterVisual {
@@ -55,6 +56,9 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
       ? null
       : activeSpeaker.text
     : null;
+
+  const conceptText = `${scene.environment ?? ""} ${scene.background ?? ""} ${scene.lines.map((l) => l.text).join(" ")}`;
+  const concept = pickConcept(conceptText);
 
   return (
     <AbsoluteFill style={{ overflow: "hidden" }}>
@@ -113,6 +117,8 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
           {scene.environment}
         </div>
       )}
+
+      {concept !== "none" && <ConceptIllustration kind={concept} frame={frame} progress={progress} />}
 
       {activeLine && (
         <div
