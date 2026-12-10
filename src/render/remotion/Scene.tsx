@@ -57,7 +57,7 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
   const absoluteMs = scene.startMs + relativeMs;
   const sceneDurationMs = Math.max(1, scene.endMs - scene.startMs);
   const progress = Math.min(1, relativeMs / sceneDurationMs);
-  const [c1, c2] = pickSkyGradient(scene.lighting);
+  const skyStops = pickSkyGradient(scene.lighting);
 
   const totalFrames = Math.max(1, Math.round((sceneDurationMs / 1000) * fps));
 
@@ -104,6 +104,10 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
 
   const conceptText = `${scene.environment ?? ""} ${scene.background ?? ""} ${scene.lines.map((l) => l.text).join(" ")}`;
   const concept = pickConcept(conceptText);
+  // A rainbow is a landscape feature, not a diagram - it's baked straight
+  // into the sky layer instead of floating in a card, so skip the generic
+  // concept-card treatment for this one kind only.
+  const showRainbow = concept === "rainbow";
 
   return (
     <AbsoluteFill style={{ overflow: "hidden", opacity: cutFade }}>
@@ -112,8 +116,8 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
           environment={scene.environment}
           background={scene.background}
           lighting={scene.lighting}
-          skyTop={c1}
-          skyBottom={c2}
+          skyStops={skyStops}
+          showRainbow={showRainbow}
         />
         <AbsoluteFill style={{ justifyContent: "center", alignItems: "flex-end", flexDirection: "row", gap: 90, paddingBottom: 150 }}>
           {speakerNames.length === 0 &&
@@ -168,7 +172,7 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
         </div>
       )}
 
-      {concept !== "none" && <ConceptIllustration kind={concept} frame={frame} progress={progress} />}
+      {concept !== "none" && !showRainbow && <ConceptIllustration kind={concept} frame={frame} progress={progress} />}
 
       {activeSpeaker && (
         <div
@@ -185,22 +189,22 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
         >
           <div
             style={{
-              maxWidth: 1260,
-              padding: "14px 34px",
-              borderRadius: 18,
-              background: "rgba(22,18,14,0.68)",
+              maxWidth: 1100,
+              padding: "10px 26px",
+              borderRadius: 22,
+              background: "rgba(22,18,14,0.58)",
               display: "flex",
               alignItems: "center",
-              gap: 14,
+              gap: 10,
             }}
           >
             {speakerColor && (
-              <span style={{ width: 14, height: 14, borderRadius: "50%", background: speakerColor, flexShrink: 0 }} />
+              <span style={{ width: 11, height: 11, borderRadius: "50%", background: speakerColor, flexShrink: 0 }} />
             )}
             <span
               style={{
                 fontFamily: "sans-serif",
-                fontSize: isNarratorLine ? 30 : 34,
+                fontSize: isNarratorLine ? 22 : 26,
                 fontStyle: isNarratorLine ? "italic" : "normal",
                 color: "#ffffff",
                 textAlign: "center",

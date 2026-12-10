@@ -14,8 +14,8 @@ export interface CharacterProps {
   /** Frames to delay this character's entrance bounce by, for staggered,
    * choreographed multi-character arrivals instead of a synchronized pop. */
   entranceDelay?: number;
-  /** Per-character phase offset so idle motion (breathing, sway) never
-   * ticks in lockstep across different characters on screen. */
+  /** Per-character phase offset so idle motion (breathing, sway, blinking)
+   * never ticks in lockstep across different characters on screen. */
   seed?: number;
 }
 
@@ -28,6 +28,18 @@ const ENTRANCE_SPRING: Record<Expression, { damping: number; mass: number }> = {
   curious: { damping: 15, mass: 0.7 },
   neutral: { damping: 13, mass: 0.6 },
 };
+
+// Lightens/darkens a hex color by a flat channel amount - used to build a
+// soft form-shading gradient (and an auto-derived outline tone) from each
+// character's two brand colors instead of flat, unshaded fills.
+function shade(hex: string, amount: number): string {
+  const n = parseInt(hex.replace("#", ""), 16);
+  const clamp = (v: number) => Math.max(0, Math.min(255, v));
+  const r = clamp(((n >> 16) & 0xff) + amount);
+  const g = clamp(((n >> 8) & 0xff) + amount);
+  const b = clamp((n & 0xff) + amount);
+  return `#${((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)}`;
+}
 
 /**
  * A parametric, non-human creature. The same (primary, secondary, shape)
@@ -66,8 +78,14 @@ export const Character: React.FC<CharacterProps> = ({
   // half-cycle that reads as a twitch; a plain sine stays natural.
   const mouthOpen = isSpeaking ? 0.3 + 0.32 * (0.5 + 0.5 * Math.sin(frame / 2.4 + seed)) : 0.07;
 
+  // Periodic natural blink, phase-offset per character so a two-character
+  // shot never blinks in unison.
+  const blinkCycle = (frame + seed * 41) % 150;
+  const blinkCloseness = blinkCycle > 144 ? Math.sin(((blinkCycle - 144) / 6) * Math.PI) : 0;
+
   const eyeCurve = expression === "happy" ? -6 : expression === "surprised" ? 10 : expression === "curious" ? -2 : 0;
   const browY = expression === "curious" ? -4 : expression === "surprised" ? -8 : 0;
+  const eyeOpenness = 1 - blinkCloseness * 0.92;
 
   // Arms: idle sway by default, an alternating explaining/gesturing motion
   // while the line is spoken, and a couple of fixed expressive poses. Angle
@@ -93,24 +111,22 @@ export const Character: React.FC<CharacterProps> = ({
     return sign * (16 + 7 * Math.sin(frame / 20 + phase + seed));
   };
 
+  const bodyGradId = `charBody-${primary.replace("#", "")}-${shape}`;
+
   const renderArm = (side: "left" | "right") => {
     const shoulderX = side === "left" ? 28 : 172;
     const shoulderY = 122;
     const armLen = 56;
     const angle = armAngle(side);
+    // A gently tapered limb (wider at the shoulder, narrower at the wrist)
+    // instead of a uniform-width stroked line - reads as an organic limb,
+    // not a stick glued onto a shape.
+    const armPath = `M ${shoulderX - 9},${shoulderY - 2} Q ${shoulderX},${shoulderY - 7} ${shoulderX + 9},${shoulderY - 2} L ${shoulderX + 6},${shoulderY + armLen} Q ${shoulderX},${shoulderY + armLen + 6} ${shoulderX - 6},${shoulderY + armLen} Z`;
     return (
       <g key={side}>
-        <circle cx={shoulderX} cy={shoulderY} r={11} fill={primary} />
+        <circle cx={shoulderX} cy={shoulderY} r={12} fill={primary} />
         <g transform={`rotate(${angle} ${shoulderX} ${shoulderY})`}>
-          <line
-            x1={shoulderX}
-            y1={shoulderY}
-            x2={shoulderX}
-            y2={shoulderY + armLen}
-            stroke={primary}
-            strokeWidth={15}
-            strokeLinecap="round"
-          />
+          <path d={armPath} fill={primary} stroke="#00000018" strokeWidth={1.5} />
           <circle cx={shoulderX} cy={shoulderY + armLen} r={12} fill={secondary} stroke="#00000022" strokeWidth={1} />
         </g>
       </g>
@@ -153,22 +169,36 @@ export const Character: React.FC<CharacterProps> = ({
         overflow: "visible",
       }}
     >
+      <defs>
+        {/* Soft form-shading gradient (light from upper-right, matching the
+            scene's golden-hour sun) instead of a flat, paper-cutout fill. */}
+        <linearGradient id={bodyGradId} x1="100%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor={shade(primary, 32)} />
+          <stop offset="55%" stopColor={primary} />
+          <stop offset="100%" stopColor={shade(primary, -28)} />
+        </linearGradient>
+      </defs>
+
       {/* ground-contact shadow so the character reads as standing, not floating */}
       <ellipse cx="100" cy="206" rx="54" ry="10" fill="#00000022" />
       {renderArm("left")}
       {earsOrHorns}
-      <path d={bodyPath[shape]} fill={primary} stroke="#00000022" strokeWidth={2} />
+      <path d={bodyPath[shape]} fill={`url(#${bodyGradId})`} stroke={shade(primary, -45)} strokeWidth={2} />
       {shape === "fruit" && (
         <ellipse cx="100" cy="190" rx="18" ry="8" fill={secondary} opacity={0.5} />
       )}
       {/* belly / secondary marking */}
       <ellipse cx="100" cy="130" rx="38" ry="30" fill={secondary} opacity={0.85} />
+      {/* glossy highlight for a charming, dimensional "toy shine" */}
+      <ellipse cx="132" cy="55" rx="22" ry="14" fill="#FFFFFF" opacity={0.2} transform="rotate(-18 132 55)" />
       {/* eyes */}
       <g transform={`translate(0 ${browY})`}>
-        <ellipse cx="78" cy="100" rx="14" ry={16 + eyeCurve * 0.1} fill="white" />
-        <ellipse cx="122" cy="100" rx="14" ry={16 + eyeCurve * 0.1} fill="white" />
-        <circle cx="79" cy={102 + eyeCurve * 0.2} r="6.5" fill="#1a1a1a" />
-        <circle cx="123" cy={102 + eyeCurve * 0.2} r="6.5" fill="#1a1a1a" />
+        <ellipse cx="78" cy="100" rx="15" ry={(17 + eyeCurve * 0.1) * eyeOpenness} fill="white" />
+        <ellipse cx="122" cy="100" rx="15" ry={(17 + eyeCurve * 0.1) * eyeOpenness} fill="white" />
+        <circle cx="79" cy={102 + eyeCurve * 0.2} r={6.5 * eyeOpenness} fill="#1a1a1a" />
+        <circle cx="123" cy={102 + eyeCurve * 0.2} r={6.5 * eyeOpenness} fill="#1a1a1a" />
+        <circle cx="76.5" cy={99.5 + eyeCurve * 0.2} r={2 * eyeOpenness} fill="#FFFFFF" opacity={0.9} />
+        <circle cx="120.5" cy={99.5 + eyeCurve * 0.2} r={2 * eyeOpenness} fill="#FFFFFF" opacity={0.9} />
       </g>
       {/* mouth */}
       <ellipse cx="100" cy={140} rx={16} ry={6 + mouthOpen * 14} fill="#1a1a1a" opacity={0.9} />

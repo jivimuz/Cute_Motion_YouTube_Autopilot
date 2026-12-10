@@ -27,12 +27,12 @@ export const Thumbnail: React.FC<ThumbnailProps> = ({
   lighting,
   text,
 }) => {
-  const [skyTop, skyBottom] = pickSkyGradient(lighting);
+  const skyStops = pickSkyGradient(lighting);
 
   return (
     <AbsoluteFill style={{ overflow: "hidden" }}>
       <div style={{ position: "absolute", inset: -40, filter: "saturate(1.15)" }}>
-        <SceneBackground environment={environment} background={background} lighting={lighting} skyTop={skyTop} skyBottom={skyBottom} />
+        <SceneBackground environment={environment} background={background} lighting={lighting} skyStops={skyStops} />
       </div>
       {/* vignette so bright backgrounds don't fight the text/character for attention */}
       <AbsoluteFill
