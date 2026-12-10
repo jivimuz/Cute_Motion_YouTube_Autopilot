@@ -11,7 +11,23 @@ export interface CharacterProps {
   expression: Expression;
   isSpeaking: boolean;
   flip?: boolean;
+  /** Frames to delay this character's entrance bounce by, for staggered,
+   * choreographed multi-character arrivals instead of a synchronized pop. */
+  entranceDelay?: number;
+  /** Per-character phase offset so idle motion (breathing, sway) never
+   * ticks in lockstep across different characters on screen. */
+  seed?: number;
 }
+
+// Each expression gets its own entrance feel instead of one generic spring
+// reused everywhere: a jolt for surprise, a bouncier settle for happy, a
+// slower, thoughtful arrival for curious.
+const ENTRANCE_SPRING: Record<Expression, { damping: number; mass: number }> = {
+  surprised: { damping: 7, mass: 0.5 },
+  happy: { damping: 9, mass: 0.6 },
+  curious: { damping: 15, mass: 0.7 },
+  neutral: { damping: 13, mass: 0.6 },
+};
 
 /**
  * A parametric, non-human creature. The same (primary, secondary, shape)
@@ -25,13 +41,30 @@ export const Character: React.FC<CharacterProps> = ({
   expression,
   isSpeaking,
   flip,
+  entranceDelay = 0,
+  seed = 0,
 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
-  const bounce = spring({ frame, fps, config: { damping: 12, mass: 0.6 }, durationInFrames: fps });
-  const bobY = interpolate(bounce, [0, 1], [6, -6]);
-  const mouthOpen = isSpeaking ? 0.35 + 0.35 * Math.abs(Math.sin(frame / 2.2)) : 0.08;
+  const entranceFrame = Math.max(0, frame - entranceDelay);
+  const entrance = spring({
+    frame: entranceFrame,
+    fps,
+    config: ENTRANCE_SPRING[expression],
+    durationInFrames: Math.round(fps * 0.5),
+  });
+  const entranceOpacity = interpolate(entrance, [0, 1], [0, 1], { extrapolateRight: "clamp" });
+  const entranceScale = interpolate(entrance, [0, 1], [0.82, 1]);
+  const bobY = interpolate(entrance, [0, 1], [10, -6]);
+
+  // A silent character still breathes - a slow, continuous scale wobble so
+  // nothing on screen ever reads as a frozen, lifeless frame.
+  const breathe = 1 + 0.018 * Math.sin(frame / 42 + seed * 1.7);
+
+  // Smooth sine (no abs()) - abs(sin) has a velocity-reversal cusp every
+  // half-cycle that reads as a twitch; a plain sine stays natural.
+  const mouthOpen = isSpeaking ? 0.3 + 0.32 * (0.5 + 0.5 * Math.sin(frame / 2.4 + seed)) : 0.07;
 
   const eyeCurve = expression === "happy" ? -6 : expression === "surprised" ? 10 : expression === "curious" ? -2 : 0;
   const browY = expression === "curious" ? -4 : expression === "surprised" ? -8 : 0;
@@ -52,12 +85,12 @@ export const Character: React.FC<CharacterProps> = ({
       return sign * 95; // both arms thrown up
     }
     if (expression === "happy" && side === "right") {
-      return sign * (55 + 15 * Math.sin(frame / 10)); // gentle wave
+      return sign * (55 + 15 * Math.sin(frame / 10 + seed)); // gentle wave
     }
     if (isSpeaking) {
-      return sign * (65 + 35 * Math.sin(frame / 4 + phase));
+      return sign * (65 + 35 * Math.sin(frame / 4 + phase + seed));
     }
-    return sign * (16 + 7 * Math.sin(frame / 20 + phase));
+    return sign * (16 + 7 * Math.sin(frame / 20 + phase + seed));
   };
 
   const renderArm = (side: "left" | "right") => {
@@ -115,7 +148,8 @@ export const Character: React.FC<CharacterProps> = ({
       height={240}
       viewBox="-30 -20 260 240"
       style={{
-        transform: `translateY(${bobY}px) scaleX(${flip ? -1 : 1})`,
+        opacity: entranceOpacity,
+        transform: `translateY(${bobY}px) scale(${entranceScale * breathe}) scaleX(${flip ? -1 : 1})`,
         overflow: "visible",
       }}
     >

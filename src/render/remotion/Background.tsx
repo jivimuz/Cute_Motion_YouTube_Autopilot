@@ -203,39 +203,45 @@ function Ground({ kind, frame }: { kind: SceneryKind; frame: number }) {
 
 function Scenery({ kind, frame }: { kind: SceneryKind; frame: number }) {
   if (kind === "forest") {
-    const tree = (x: number, s: number, key: string) => (
-      <g key={key} transform={`translate(${x} 900) scale(${s})`}>
-        <rect x={-8} y={-40} width={16} height={60} fill="#8A5A36" />
-        <circle cx={0} cy={-70} r={48} fill="#3E7D3E" />
-        <circle cx={-30} cy={-50} r={34} fill="#4A8F4A" />
-        <circle cx={30} cy={-50} r={34} fill="#4A8F4A" />
-      </g>
-    );
+    const tree = (x: number, s: number, key: string, phase: number) => {
+      const sway = Math.sin(frame / 50 + phase) * 2;
+      return (
+        <g key={key} transform={`translate(${x} 900) scale(${s}) rotate(${sway})`}>
+          <rect x={-8} y={-40} width={16} height={60} fill="#8A5A36" />
+          <circle cx={0} cy={-70} r={48} fill="#3E7D3E" />
+          <circle cx={-30} cy={-50} r={34} fill="#4A8F4A" />
+          <circle cx={30} cy={-50} r={34} fill="#4A8F4A" />
+        </g>
+      );
+    };
     return (
       <>
-        {tree(220, 1, "t1")}
-        {tree(1750, 1.1, "t2")}
-        {tree(1600, 0.7, "t3")}
-        {tree(90, 0.65, "t4")}
+        {tree(220, 1, "t1", 0)}
+        {tree(1750, 1.1, "t2", 1.3)}
+        {tree(1600, 0.7, "t3", 2.6)}
+        {tree(90, 0.65, "t4", 0.7)}
       </>
     );
   }
 
   if (kind === "garden" || kind === "default" || kind === "island") {
-    const flower = (x: number, c: string, key: string) => (
-      <g key={key} transform={`translate(${x} 950)`}>
-        <rect x={-3} y={-30} width={6} height={30} fill="#5A9E4A" />
-        <circle cx={-10} cy={-32} r={9} fill={c} />
-        <circle cx={10} cy={-32} r={9} fill={c} />
-        <circle cx={0} cy={-42} r={9} fill={c} />
-        <circle cx={0} cy={-22} r={9} fill={c} />
-        <circle cx={0} cy={-32} r={6} fill="#FFE07A" />
-      </g>
-    );
+    const flower = (x: number, c: string, key: string, phase: number) => {
+      const sway = Math.sin(frame / 38 + phase) * 4;
+      return (
+        <g key={key} transform={`translate(${x} 950) rotate(${sway})`}>
+          <rect x={-3} y={-30} width={6} height={30} fill="#5A9E4A" />
+          <circle cx={-10} cy={-32} r={9} fill={c} />
+          <circle cx={10} cy={-32} r={9} fill={c} />
+          <circle cx={0} cy={-42} r={9} fill={c} />
+          <circle cx={0} cy={-22} r={9} fill={c} />
+          <circle cx={0} cy={-32} r={6} fill="#FFE07A" />
+        </g>
+      );
+    };
     const colors = ["#F2879E", "#F7C6D9", "#FFFFFF", "#F6A5C0"];
     return (
       <>
-        {[180, 340, 1560, 1720, 1420].map((x, i) => flower(x, colors[i % colors.length], `f${i}`))}
+        {[180, 340, 1560, 1720, 1420].map((x, i) => flower(x, colors[i % colors.length], `f${i}`, i * 1.1))}
       </>
     );
   }

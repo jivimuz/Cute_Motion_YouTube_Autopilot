@@ -226,7 +226,9 @@ export const ConceptIllustration: React.FC<{ kind: ConceptKind; frame: number; p
   const intro = Math.min(1, progress / 0.12);
   const outro = progress > 0.88 ? Math.max(0, (1 - progress) / 0.12) : 1;
   const opacity = Math.min(intro, outro);
-  const scale = 0.85 + 0.15 * intro;
+  const scale = 0.82 + 0.18 * intro;
+  const slideX = (1 - intro) * 36;
+  const rotate = (1 - intro) * 6;
 
   return (
     <div
@@ -237,7 +239,7 @@ export const ConceptIllustration: React.FC<{ kind: ConceptKind; frame: number; p
         width: 360,
         height: 360,
         opacity,
-        transform: `scale(${scale})`,
+        transform: `translateX(${slideX}px) rotate(${rotate}deg) scale(${scale})`,
         transformOrigin: "top right",
       }}
     >
