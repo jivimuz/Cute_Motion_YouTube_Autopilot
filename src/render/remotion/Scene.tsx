@@ -1,7 +1,8 @@
 import React from "react";
-import { AbsoluteFill, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, Easing, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { Character, type CharacterShape, type Expression } from "./characters/Character";
 import { SceneBackground, pickSkyGradient } from "./Background";
+import { pickConcept, ConceptIllustration } from "./illustrations/Concept";
 import type { TimelineScene } from "../../tts/voiceover.js";
 
 export interface CharacterVisual {
@@ -15,25 +16,38 @@ interface SceneProps {
   characters: Record<string, CharacterVisual>;
 }
 
+// A deterministic per-character phase so idle motion never ticks in
+// lockstep across different characters sharing a shot.
+function seedFromName(name: string): number {
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 1000;
+  return h / 50;
+}
+
+const CAMERA_EASE = Easing.bezier(0.33, 0, 0.2, 1);
+
 function cameraTransform(movement: string | undefined, progress: number): string {
   const m = (movement ?? "").toLowerCase();
+  const opts = { easing: CAMERA_EASE, extrapolateRight: "clamp" as const };
+  // A shot is never perfectly frozen: even a "none" move gets an
+  // almost-imperceptible continuous drift instead of a dead static frame.
+  const drift = interpolate(progress, [0, 1], [1, 1.018], opts);
+
   if (m.includes("zoom in")) {
-    const scale = interpolate(progress, [0, 1], [1, 1.12]);
-    return `scale(${scale})`;
+    return `scale(${interpolate(progress, [0, 1], [1, 1.16], opts)})`;
   }
   if (m.includes("zoom out")) {
-    const scale = interpolate(progress, [0, 1], [1.12, 1]);
-    return `scale(${scale})`;
+    return `scale(${interpolate(progress, [0, 1], [1.16, 1], opts)})`;
   }
   if (m.includes("pan right")) {
-    const x = interpolate(progress, [0, 1], [-20, 20]);
-    return `translateX(${x}px)`;
+    const x = interpolate(progress, [0, 1], [-28, 28], opts);
+    return `translateX(${x}px) scale(${drift})`;
   }
   if (m.includes("pan left")) {
-    const x = interpolate(progress, [0, 1], [20, -20]);
-    return `translateX(${x}px)`;
+    const x = interpolate(progress, [0, 1], [28, -28], opts);
+    return `translateX(${x}px) scale(${drift})`;
   }
-  return "none";
+  return `scale(${drift})`;
 }
 
 export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
@@ -43,30 +57,69 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
   const absoluteMs = scene.startMs + relativeMs;
   const sceneDurationMs = Math.max(1, scene.endMs - scene.startMs);
   const progress = Math.min(1, relativeMs / sceneDurationMs);
-  const [c1, c2] = pickSkyGradient(scene.lighting);
+  const skyStops = pickSkyGradient(scene.lighting);
+
+  const totalFrames = Math.max(1, Math.round((sceneDurationMs / 1000) * fps));
+
+  // Soften every hard cut into a quick dip instead of an abrupt jump - the
+  // single highest-impact fix for a slideshow-like, jarring edit rhythm.
+  const cutFadeFrames = Math.max(1, Math.min(10, Math.floor(totalFrames / 4)));
+  const cutFade =
+    totalFrames > cutFadeFrames * 2
+      ? interpolate(frame, [0, cutFadeFrames, totalFrames - cutFadeFrames, totalFrames], [0, 1, 1, 0], {
+          extrapolateLeft: "clamp",
+          extrapolateRight: "clamp",
+        })
+      : 1;
 
   const speakerNames = Array.from(new Set(scene.lines.map((l) => l.speaker))).filter(
     (name) => name !== "narrator" && characters[name]
   );
 
   const activeSpeaker = scene.lines.find((l) => absoluteMs >= l.startMs && absoluteMs < l.endMs);
-  const activeLine = activeSpeaker
-    ? activeSpeaker.speaker === "narrator"
-      ? null
-      : activeSpeaker.text
-    : null;
+  const isNarratorLine = activeSpeaker?.speaker === "narrator";
+  const speakerColor = activeSpeaker && !isNarratorLine ? characters[activeSpeaker.speaker]?.primary : undefined;
+
+  // A fresh little pop-in per line (not per scene) - driven off how far into
+  // *this line* we are, so captions arrive with the dialogue instead of
+  // sitting on screen as a static, inert text block.
+  const lineLocalFrame = activeSpeaker ? ((absoluteMs - activeSpeaker.startMs) / 1000) * fps : 0;
+  const captionIn = activeSpeaker
+    ? spring({ frame: lineLocalFrame, fps, config: { damping: 16, mass: 0.5 }, durationInFrames: Math.round(fps * 0.35) })
+    : 0;
+
+  // The environment label is a quick orienting beat, not permanent UI - it
+  // slides in, then clears itself out of the way on anything but a very
+  // short shot, instead of sitting static for the whole scene.
+  const labelHold = Math.min(totalFrames, Math.round(fps * 3.2));
+  const labelFadeStart = Math.max(10, labelHold - Math.round(fps * 0.5));
+  const labelOpacity =
+    totalFrames > fps * 4
+      ? interpolate(frame, [0, 10, labelFadeStart, labelHold], [0, 1, 1, 0], {
+          extrapolateLeft: "clamp",
+          extrapolateRight: "clamp",
+        })
+      : interpolate(frame, [0, 10], [0, 1], { extrapolateRight: "clamp" });
+  const labelSlide = spring({ frame, fps, config: { damping: 16, mass: 0.6 }, durationInFrames: Math.round(fps * 0.4) });
+
+  const conceptText = `${scene.environment ?? ""} ${scene.background ?? ""} ${scene.lines.map((l) => l.text).join(" ")}`;
+  const concept = pickConcept(conceptText);
+  // A rainbow is a landscape feature, not a diagram - it's baked straight
+  // into the sky layer instead of floating in a card, so skip the generic
+  // concept-card treatment for this one kind only.
+  const showRainbow = concept === "rainbow";
 
   return (
-    <AbsoluteFill style={{ overflow: "hidden" }}>
+    <AbsoluteFill style={{ overflow: "hidden", opacity: cutFade }}>
       <AbsoluteFill style={{ transform: cameraTransform(scene.cameraMovement, progress) }}>
         <SceneBackground
           environment={scene.environment}
           background={scene.background}
           lighting={scene.lighting}
-          skyTop={c1}
-          skyBottom={c2}
+          skyStops={skyStops}
+          showRainbow={showRainbow}
         />
-        <AbsoluteFill style={{ justifyContent: "center", alignItems: "flex-end", flexDirection: "row", gap: 160, paddingBottom: 175 }}>
+        <AbsoluteFill style={{ justifyContent: "center", alignItems: "flex-end", flexDirection: "row", gap: 90, paddingBottom: 150 }}>
           {speakerNames.length === 0 &&
             Object.keys(characters)
               .slice(0, 1)
@@ -78,6 +131,7 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
                   shape={characters[name].shape}
                   expression="neutral"
                   isSpeaking={false}
+                  seed={seedFromName(name)}
                 />
               ))}
           {speakerNames.map((name, idx) => (
@@ -89,6 +143,8 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
               expression={activeSpeaker?.speaker === name ? (activeSpeaker.expression as Expression) ?? "happy" : "neutral"}
               isSpeaking={activeSpeaker?.speaker === name}
               flip={idx % 2 === 1}
+              entranceDelay={idx * 5}
+              seed={seedFromName(name)}
             />
           ))}
         </AbsoluteFill>
@@ -108,28 +164,59 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
             padding: "8px 20px",
             borderRadius: 999,
             boxShadow: "0 2px 10px rgba(0,0,0,0.12)",
+            opacity: labelOpacity,
+            transform: `translateX(${interpolate(labelSlide, [0, 1], [-30, 0], { extrapolateRight: "clamp" })}px)`,
           }}
         >
           {scene.environment}
         </div>
       )}
 
-      {activeLine && (
+      {concept !== "none" && !showRainbow && <ConceptIllustration kind={concept} frame={frame} progress={progress} />}
+
+      {activeSpeaker && (
         <div
           style={{
             position: "absolute",
             bottom: 60,
             left: 0,
             right: 0,
-            textAlign: "center",
-            fontFamily: "sans-serif",
-            fontSize: 36,
-            color: "#ffffff",
-            textShadow: "0 2px 8px rgba(0,0,0,0.5)",
-            padding: "0 120px",
+            display: "flex",
+            justifyContent: "center",
+            opacity: captionIn,
+            transform: `translateY(${interpolate(captionIn, [0, 1], [16, 0])}px) scale(${interpolate(captionIn, [0, 1], [0.96, 1])})`,
           }}
         >
-          {activeLine}
+          <div
+            style={{
+              maxWidth: 1100,
+              padding: "10px 26px",
+              borderRadius: 22,
+              background: "rgba(22,18,14,0.58)",
+              display: "flex",
+              alignItems: "center",
+              gap: 10,
+            }}
+          >
+            {speakerColor && (
+              <span style={{ width: 11, height: 11, borderRadius: "50%", background: speakerColor, flexShrink: 0 }} />
+            )}
+            <span
+              style={{
+                fontFamily: "sans-serif",
+                fontSize: isNarratorLine ? 22 : 26,
+                fontStyle: isNarratorLine ? "italic" : "normal",
+                color: "#ffffff",
+                textAlign: "center",
+                lineHeight: 1.3,
+              }}
+            >
+              {!isNarratorLine && (
+                <span style={{ fontWeight: 700 }}>{activeSpeaker.speaker}: </span>
+              )}
+              <span style={{ fontWeight: isNarratorLine ? 500 : 400 }}>{activeSpeaker.text}</span>
+            </span>
+          </div>
         </div>
       )}
     </AbsoluteFill>

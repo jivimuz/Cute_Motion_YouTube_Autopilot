@@ -1,0 +1,65 @@
+{
+  "scenes": [
+    {
+      "sceneNumber": 1,
+      "environment": "Rain-soaked meadow, sun breaking through clouds",
+      "cameraMovement": "zoom in",
+      "lighting": "golden",
+      "lines": [
+        { "speaker": "Fenn", "text": "Whoa! Where did that giant rainbow just come from?!", "expression": "surprised" },
+        { "speaker": "Pebble", "text": "One second it was raining, and now... rainbow!", "expression": "curious" }
+      ]
+    },
+    {
+      "sceneNumber": 2,
+      "environment": "Sunlight sparkling through floating raindrops",
+      "cameraMovement": "pan right",
+      "lighting": "bright",
+      "lines": [
+        { "speaker": "Drip", "text": "It's me! Well... tiny drops of me, still floating in the air.", "expression": "happy" },
+        { "speaker": "Sprout", "text": "Drops of YOU make a rainbow?", "expression": "surprised" }
+      ]
+    },
+    {
+      "sceneNumber": 3,
+      "environment": "Sunlight splitting into colors as it enters a raindrop",
+      "cameraMovement": "zoom in",
+      "lighting": "bright",
+      "lines": [
+        { "speaker": "Drip", "text": "Sunlight looks plain, but it's secretly hiding every color at once.", "expression": "neutral" },
+        { "speaker": "Drip", "text": "When it zooms into a raindrop, it bends, and splits apart!", "expression": "happy" }
+      ]
+    },
+    {
+      "sceneNumber": 4,
+      "environment": "A full rainbow arcing over the meadow",
+      "cameraMovement": "pan left",
+      "lighting": "golden",
+      "lines": [
+        { "speaker": "Pebble", "text": "So the raindrop is like a tiny prism!", "expression": "happy" },
+        { "speaker": "Fenn", "text": "Can I catch one and keep it in my pocket?", "expression": "curious" }
+      ]
+    },
+    {
+      "sceneNumber": 5,
+      "environment": "Fenn hopping toward the rainbow across the meadow",
+      "cameraMovement": "zoom out",
+      "lighting": "bright",
+      "lines": [
+        { "speaker": "narrator", "text": "Fenn hopped and hopped, but the rainbow always stayed just as far away." },
+        { "speaker": "Drip", "text": "You can't catch it, Fenn, it moves whenever YOU move!", "expression": "happy" },
+        { "speaker": "Sprout", "text": "That's so weird and SO cool!", "expression": "surprised" }
+      ]
+    },
+    {
+      "sceneNumber": 6,
+      "environment": "The whole crew together under the fading rainbow, sunset light",
+      "cameraMovement": "zoom out",
+      "lighting": "golden",
+      "lines": [
+        { "speaker": "Pebble", "text": "So next rainbow we see, we'll know the real secret.", "expression": "happy" },
+        { "speaker": "narrator", "text": "Every color of sunlight, hiding in a single raindrop, waiting for the light to bend." }
+      ]
+    }
+  ]
+}
