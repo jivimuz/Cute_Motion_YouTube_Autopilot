@@ -1,63 +1,9 @@
 import React from "react";
 import { useCurrentFrame } from "remotion";
+import { pickScenery, pickWeather, type SceneryKind, type WeatherKind } from "./scenery-keywords";
 
-export type SceneryKind =
-  | "garden"
-  | "forest"
-  | "river"
-  | "island"
-  | "beach"
-  | "snow"
-  | "pond"
-  | "mountain"
-  | "space"
-  | "lab"
-  | "cave"
-  | "default";
-
-const SCENERY_KEYWORDS: Record<Exclude<SceneryKind, "default">, string[]> = {
-  garden: ["kebun", "garden", "bunga", "flower", "taman", "meadow", "padang"],
-  forest: ["hutan", "forest", "pohon", "tree", "woods"],
-  river: ["sungai", "river", "stream", "air mengalir", "creek"],
-  island: ["pulau", "island", "floating", "awan", "cloud valley"],
-  beach: ["pantai", "beach", "laut", "ocean", "sea", "pasir", "sand"],
-  snow: ["salju", "snow", "bersalju", "winter", "es batu", "ice cap"],
-  pond: ["kolam", "pond", "danau", "lake", "pool"],
-  mountain: ["gunung", "mountain", "bukit", "hill", "puncak", "peak"],
-  space: ["luar angkasa", "angkasa", "space", "galaksi", "galaxy", "planet", "cosmic", "universe", "orbit"],
-  lab: ["laboratorium", "laboratory", "workshop", "bengkel", "eksperimen lab"],
-  cave: ["gua", "goa", "cave", "cavern"],
-};
-
-function hasKeyword(lowerText: string, keyword: string): boolean {
-  const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`\\b${escaped}\\b`, "i").test(lowerText);
-}
-
-export function pickScenery(text: string): SceneryKind {
-  const lower = text.toLowerCase();
-  for (const [kind, keywords] of Object.entries(SCENERY_KEYWORDS) as [SceneryKind, string[]][]) {
-    if (keywords.some((k) => hasKeyword(lower, k))) return kind;
-  }
-  return "default";
-}
-
-export type WeatherKind = "rain" | "fireflies" | "bubbles" | "shootingStars" | "none";
-
-const WEATHER_KEYWORDS: Record<Exclude<WeatherKind, "none">, string[]> = {
-  rain: ["hujan", "rain", "rains", "raining", "rained", "rainy", "drizzle", "shower"],
-  fireflies: ["kunang", "firefly", "fireflies"],
-  bubbles: ["gelembung", "bubble", "underwater", "bawah air"],
-  shootingStars: ["bintang jatuh", "shooting star", "meteor", "falling star"],
-};
-
-export function pickWeather(text: string): WeatherKind {
-  const lower = text.toLowerCase();
-  for (const [kind, keywords] of Object.entries(WEATHER_KEYWORDS) as [WeatherKind, string[]][]) {
-    if (keywords.some((k) => hasKeyword(lower, k))) return kind;
-  }
-  return "none";
-}
+export { pickScenery, pickWeather };
+export type { SceneryKind, WeatherKind };
 
 const GROUND_COLOR: Record<SceneryKind, string> = {
   garden: "#8FCB7A",

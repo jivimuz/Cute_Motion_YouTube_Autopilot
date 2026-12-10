@@ -104,6 +104,20 @@ list.
    multi-scene story — budget roughly 90-160 lines across 15-30 scenes.
    Building that many scenes/lines for a landscape episode takes a while to
    render; say so.
+
+   **Illustration coverage check.** Both `save-script` and `produce` (and so
+   `publish`) print an "Illustration coverage" report right after the script
+   is saved, listing each scene's matched backdrop (`scenery=`) and topic
+   diagram (`illustration=`, from
+   `src/render/remotion/illustrations/concept-keywords.ts`). A scene always
+   gets a real furnished backdrop, but `illustration=none` means that scene
+   shows no topic-specific diagram at all — this is exactly how a prior video
+   about cats shipped with no illustration (no concept keyword covered the
+   topic). Read this report before producing: if the episode's main subject
+   has no covered concept, either rephrase the environment/dialogue to hit an
+   existing keyword if it's a true fit, or add a new concept illustration
+   (diagram component + keywords) for that topic rather than shipping an
+   episode whose main subject is never actually illustrated.
 4. **Generate 3-5 candidate viral titles, then a thumbnail caption, before
    saving anything.** This is the "viral generator" step — do it explicitly,
    don't skip straight to a generic title. For each candidate, apply one

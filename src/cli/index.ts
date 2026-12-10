@@ -22,6 +22,7 @@ import { buildVoiceover, type Script } from "../tts/voiceover.js";
 import { renderSilentVideo, renderThumbnail, renderViralThumbnail } from "../render/render.js";
 import { muxFinal } from "../render/mux.js";
 import { runComplianceCheck } from "../policy/check.js";
+import { runIllustrationCheck } from "../render/illustrationCheck.js";
 import { runDeviceAuthFlow, hasStoredToken } from "../youtube/auth.js";
 import { uploadVideo } from "../youtube/upload.js";
 import { setPublicationStatus } from "../db/repo.js";
@@ -158,6 +159,11 @@ program
     });
     updateContent(content.content_id, { production_status: "scripted" });
     logHistory({ channel_id: channel.channel_id, content_id: content.content_id, topic: opts.topic, event: "script_saved" });
+
+    const illustrationCheck = runIllustrationCheck(script);
+    console.log(`\nIllustration coverage: ${illustrationCheck.status}`);
+    illustrationCheck.notes.forEach((n) => console.log(`  ${n}`));
+
     console.log(JSON.stringify(getContent(content.content_id), null, 2));
   });
 
@@ -235,6 +241,10 @@ async function runProduce(contentId: string, opts: ProduceOptions) {
     throw new ProduceBlockedError("BLOCKED by compliance check - production halted, nothing will be rendered or uploaded.");
   }
 
+  const illustrationCheck = runIllustrationCheck(script);
+  console.log(`Illustration coverage: ${illustrationCheck.status}`);
+  illustrationCheck.notes.forEach((n) => console.log(`  ${n}`));
+
   const outDir = path.resolve(opts.dataDir, "render", content.content_id);
   fs.mkdirSync(outDir, { recursive: true });
 
@@ -287,7 +297,14 @@ async function runProduce(contentId: string, opts: ProduceOptions) {
   logHistory({ channel_id: channel.channel_id, content_id: content.content_id, event: "produced", detail: finalVideo });
   console.log("\nProduction complete. production_status=ready, compliance_status=" + compliance.status);
 
-  return { finalVideo, thumbnail, srt: timeline.srtFile, durationSeconds: Math.round(timeline.totalDurationMs / 1000), complianceStatus: compliance.status };
+  return {
+    finalVideo,
+    thumbnail,
+    srt: timeline.srtFile,
+    durationSeconds: Math.round(timeline.totalDurationMs / 1000),
+    complianceStatus: compliance.status,
+    illustrationCoverage: illustrationCheck.status,
+  };
 }
 
 program
