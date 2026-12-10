@@ -1,4 +1,5 @@
 import React from "react";
+import { pickConcept, type ConceptKind } from "./concept-keywords";
 
 /**
  * Small animated diagrams that pop up over a scene when the script's text
@@ -6,50 +7,8 @@ import React from "react";
  * illustration of the idea being explained instead of only two characters
  * talking over a generic backdrop.
  */
-export type ConceptKind =
-  | "rainbow"
-  | "waterCycle"
-  | "magnet"
-  | "plantGrowth"
-  | "space"
-  | "volcano"
-  | "sound"
-  | "shadow"
-  | "none";
-
-const CONCEPT_KEYWORDS: Record<Exclude<ConceptKind, "none">, string[]> = {
-  rainbow: ["rainbow", "pelangi", "prism", "prisma"],
-  waterCycle: [
-    "water cycle",
-    "siklus air",
-    "evaporate",
-    "evaporates",
-    "evaporating",
-    "evaporation",
-    "condensation",
-    "kondensasi",
-    "uap air",
-  ],
-  magnet: ["magnet", "magnetic", "magnetik"],
-  plantGrowth: ["seed", "seeds", "seedling", "benih", "germinate", "germinating", "tumbuhan", "bud", "budding", "kuncup", "berkecambah"],
-  space: ["planet", "galaxy", "galaksi", "luar angkasa", "orbit", "satellite", "satelit", "comet", "komet"],
-  volcano: ["volcano", "gunung berapi", "lava", "erupt", "erupts", "erupting", "erupted", "erupsi"],
-  sound: ["sound wave", "gelombang suara", "echo", "gema", "getaran suara"],
-  shadow: ["shadow", "bayangan", "silhouette"],
-};
-
-function hasKeyword(lowerText: string, keyword: string): boolean {
-  const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`\\b${escaped}\\b`, "i").test(lowerText);
-}
-
-export function pickConcept(text: string): ConceptKind {
-  const lower = text.toLowerCase();
-  for (const [kind, keywords] of Object.entries(CONCEPT_KEYWORDS) as [ConceptKind, string[]][]) {
-    if (keywords.some((k) => hasKeyword(lower, k))) return kind;
-  }
-  return "none";
-}
+export { pickConcept };
+export type { ConceptKind };
 
 function RainbowDiagram({ frame }: { frame: number }) {
   const colors = ["#F25C54", "#F6A345", "#F4D35E", "#8FCB7A", "#5AA9E6", "#6C63FF", "#C86DD7"];
@@ -205,6 +164,102 @@ function ShadowDiagram({ frame }: { frame: number }) {
   );
 }
 
+function CatDiagram({ frame }: { frame: number }) {
+  const twitch = Math.sin(frame / 12) * 4;
+  const tailSwish = Math.sin(frame / 18) * 26;
+  const blink = (frame % 90) > 85 ? 0.15 : 1;
+  return (
+    <g transform="translate(200 260)">
+      <path d={`M-70,80 Q${-40 + tailSwish * 0.3},${20 - Math.abs(tailSwish)} ${-10 + tailSwish},40`} stroke="#F4A94C" strokeWidth={14} fill="none" strokeLinecap="round" />
+      <circle cx={0} cy={0} r={78} fill="#F4A94C" />
+      <polygon points="-62,-48 -30,-96 -8,-50" fill="#F4A94C" />
+      <polygon points="62,-48 30,-96 8,-50" fill="#F4A94C" />
+      <polygon points="-50,-50 -32,-78 -18,-48" fill="#F6C9A0" />
+      <polygon points="50,-50 32,-78 18,-48" fill="#F6C9A0" />
+      <ellipse cx={-26} cy={-6} rx={13} ry={16 * blink} fill="#2B2B2B" />
+      <ellipse cx={26} cy={-6} rx={13} ry={16 * blink} fill="#2B2B2B" />
+      <polygon points="-8,24 8,24 0,34" fill="#E88B9A" />
+      {[1, -1].map((side) => (
+        <g key={side}>
+          <line x1={side * 10} y1={30} x2={side * 10 + side * 44 + twitch} y2={24} stroke="#5A3E22" strokeWidth={2} />
+          <line x1={side * 10} y1={38} x2={side * 10 + side * 46} y2={38 - twitch} stroke="#5A3E22" strokeWidth={2} />
+        </g>
+      ))}
+    </g>
+  );
+}
+
+function DogDiagram({ frame }: { frame: number }) {
+  const wag = Math.sin(frame / 8) * 24;
+  const pant = 0.5 + 0.5 * Math.sin(frame / 10);
+  return (
+    <g transform="translate(200 260)">
+      <path d={`M72,70 Q${110 + wag},${40 + wag * 0.4} ${100 + wag},90`} stroke="#B9895A" strokeWidth={16} fill="none" strokeLinecap="round" />
+      <circle cx={0} cy={0} r={78} fill="#C99A63" />
+      <ellipse cx={-58} cy={-30} rx={22} ry={40} fill="#A87843" transform="rotate(-20 -58 -30)" />
+      <ellipse cx={58} cy={-30} rx={22} ry={40} fill="#A87843" transform="rotate(20 58 -30)" />
+      <ellipse cx={0} cy={24} rx={44} ry={32} fill="#EFE0C8" />
+      <circle cx={-24} cy={-10} r={11} fill="#2B2B2B" />
+      <circle cx={24} cy={-10} r={11} fill="#2B2B2B" />
+      <ellipse cx={0} cy={18} rx={14} ry={10} fill="#2B2B2B" />
+      <path d="M0,28 L0,40" stroke="#2B2B2B" strokeWidth={3} />
+      <ellipse cx={0} cy={44 + pant * 6} rx={10} ry={14 + pant * 6} fill="#E88B9A" />
+    </g>
+  );
+}
+
+function BirdDiagram({ frame }: { frame: number }) {
+  const flap = Math.sin(frame / 7) * 22;
+  return (
+    <g transform="translate(200 260)">
+      <ellipse cx={0} cy={10} rx={62} ry={74} fill="#5AA9E6" />
+      <circle cx={0} cy={-62} r={34} fill="#5AA9E6" />
+      <circle cx={10} cy={-68} r={6} fill="#2B2B2B" />
+      <polygon points="40,-62 70,-54 40,-46" fill="#F4A94C" />
+      <path d={`M-40,-10 Q${-90},${-10 + flap} -46,${40 + flap * 0.4}`} fill="#3E86C2" />
+      <path d={`M40,-10 Q${90},${-10 - flap} 46,${40 - flap * 0.4}`} fill="#3E86C2" />
+      <line x1={-14} y1={84} x2={-14} y2={104} stroke="#F4A94C" strokeWidth={5} />
+      <line x1={14} y1={84} x2={14} y2={104} stroke="#F4A94C" strokeWidth={5} />
+    </g>
+  );
+}
+
+function FishDiagram({ frame }: { frame: number }) {
+  const swish = Math.sin(frame / 10) * 16;
+  const bubble = (seed: number) => {
+    const t = ((frame + seed * 20) % 60) / 60;
+    return { y: -t * 90, opacity: 1 - t, scale: 0.5 + t * 0.6 };
+  };
+  const bubbles = [bubble(0), bubble(1), bubble(2)];
+  return (
+    <g transform="translate(200 260)">
+      <ellipse cx={-10} cy={0} rx={70} ry={48} fill="#5AA9E6" />
+      <path d={`M-78,0 L${-130 + swish},-36 L${-130 + swish},36 Z`} fill="#3E86C2" />
+      <polygon points="-10,-48 20,-78 30,-44" fill="#3E86C2" />
+      <circle cx={34} cy={-8} r={9} fill="#2B2B2B" />
+      <path d="M-40,20 L-24,24 M-10,22 L6,26" stroke="#3E86C2" strokeWidth={3} />
+      {bubbles.map((b, i) => (
+        <circle key={i} cx={70 + i * 10} cy={-40 + b.y} r={8 * b.scale} fill="#FFFFFF" opacity={b.opacity * 0.8} />
+      ))}
+    </g>
+  );
+}
+
+function InsectDiagram({ frame }: { frame: number }) {
+  const flap = Math.sin(frame / 6) * 18;
+  const bob = Math.sin(frame / 14) * 6;
+  return (
+    <g transform={`translate(200 ${260 + bob})`}>
+      <ellipse cx={0} cy={30} rx={18} ry={46} fill="#2B2B2B" />
+      <circle cx={0} cy={-30} r={22} fill="#2B2B2B" />
+      <path d={`M-6,-46 Q${-20},${-70 + flap * 0.2} -26,-78`} stroke="#2B2B2B" strokeWidth={4} fill="none" strokeLinecap="round" />
+      <path d={`M6,-46 Q${20},${-70 + flap * 0.2} 26,-78`} stroke="#2B2B2B" strokeWidth={4} fill="none" strokeLinecap="round" />
+      <ellipse cx={-34} cy={0 + flap} rx={30} ry={46} fill="#F6A5C0" opacity={0.9} transform={`rotate(${-18 + flap * 0.3})`} />
+      <ellipse cx={34} cy={0 - flap} rx={30} ry={46} fill="#8FE3E0" opacity={0.9} transform={`rotate(${18 - flap * 0.3})`} />
+    </g>
+  );
+}
+
 const CONCEPT_COMPONENTS: Record<Exclude<ConceptKind, "none">, React.FC<{ frame: number }>> = {
   rainbow: RainbowDiagram,
   waterCycle: WaterCycleDiagram,
@@ -214,6 +269,11 @@ const CONCEPT_COMPONENTS: Record<Exclude<ConceptKind, "none">, React.FC<{ frame:
   volcano: VolcanoDiagram,
   sound: SoundDiagram,
   shadow: ShadowDiagram,
+  cat: CatDiagram,
+  dog: DogDiagram,
+  bird: BirdDiagram,
+  fish: FishDiagram,
+  insect: InsectDiagram,
 };
 
 export const ConceptIllustration: React.FC<{ kind: ConceptKind; frame: number; progress: number }> = ({
