@@ -23,6 +23,7 @@ import { renderSilentVideo, renderThumbnail, renderViralThumbnail } from "../ren
 import { muxFinal } from "../render/mux.js";
 import { runComplianceCheck } from "../policy/check.js";
 import { runIllustrationCheck } from "../render/illustrationCheck.js";
+import { runDurationCheck } from "../render/durationCheck.js";
 import { runDeviceAuthFlow, hasStoredToken } from "../youtube/auth.js";
 import { uploadVideo } from "../youtube/upload.js";
 import { setPublicationStatus } from "../db/repo.js";
@@ -254,10 +255,14 @@ async function runProduce(contentId: string, opts: ProduceOptions) {
   updateContent(content.content_id, { production_status: "voiced", duration_seconds: Math.round(timeline.totalDurationMs / 1000) });
   console.log(`  voice-over ready: ${(timeline.totalDurationMs / 1000).toFixed(1)}s, ${timeline.scenes.length} scenes`);
 
+  const durationCheck = runDurationCheck(timeline.totalDurationMs, content.content_type);
+  console.log(`Duration check (${content.content_type}): ${durationCheck.status}`);
+  durationCheck.notes.forEach((n) => console.log(`  ${n}`));
+
   console.log("STEP 5/6 - rendering animation...");
   const characters = loadCharacterVisuals(channel.channel_id);
   const silentVideo = path.join(outDir, "video_silent.mp4");
-  await renderSilentVideo(timeline, characters, silentVideo);
+  await renderSilentVideo(timeline, characters, silentVideo, content.content_type);
   updateContent(content.content_id, { production_status: "rendered" });
   console.log(`  silent render done: ${silentVideo}`);
 
@@ -289,7 +294,7 @@ async function runProduce(contentId: string, opts: ProduceOptions) {
     console.log(`  viral thumbnail (featuring ${charName}): ${thumbnail}`);
   } else {
     const midpointMs = script.scenes.length > 1 ? timeline.scenes[Math.floor(timeline.scenes.length / 2)].startMs + 200 : 200;
-    await renderThumbnail(timeline, characters, midpointMs, thumbnail);
+    await renderThumbnail(timeline, characters, midpointMs, thumbnail, content.content_type);
     console.log(`  plain mid-scene thumbnail (pass --thumbnail-text for a CTR-oriented one): ${thumbnail}`);
   }
 
@@ -304,6 +309,7 @@ async function runProduce(contentId: string, opts: ProduceOptions) {
     durationSeconds: Math.round(timeline.totalDurationMs / 1000),
     complianceStatus: compliance.status,
     illustrationCoverage: illustrationCheck.status,
+    durationCheck: durationCheck.status,
   };
 }
 

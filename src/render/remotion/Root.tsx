@@ -5,14 +5,25 @@ import { Episode, type EpisodeProps } from "./Episode";
 import { Thumbnail, type ThumbnailProps } from "./Thumbnail";
 
 const FPS = 30;
-const WIDTH = 1920;
-const HEIGHT = 1080;
+// Landscape (uploaded as a normal YouTube video) vs. short (uploaded as a
+// YouTube Short: portrait, same 1080 as landscape's height, just transposed).
+const LANDSCAPE_WIDTH = 1920;
+const LANDSCAPE_HEIGHT = 1080;
+const SHORT_WIDTH = 1080;
+const SHORT_HEIGHT = 1920;
+
+function dimensionsFor(contentType: unknown): { width: number; height: number } {
+  return contentType === "short"
+    ? { width: SHORT_WIDTH, height: SHORT_HEIGHT }
+    : { width: LANDSCAPE_WIDTH, height: LANDSCAPE_HEIGHT };
+}
 
 // Loose schemas: the real shapes are `EpisodeProps`/`ThumbnailProps`;
 // Remotion only needs a zod object here to type-check `calculateMetadata`.
 const episodeSchema = z.object({
   timeline: z.any(),
   characters: z.any(),
+  contentType: z.any(),
 });
 
 const thumbnailSchema = z.object({
@@ -44,8 +55,8 @@ export const RemotionRoot: React.FC = () => {
       <Composition<typeof episodeSchema, EpisodeProps>
         id="Episode"
         component={Episode}
-        width={WIDTH}
-        height={HEIGHT}
+        width={LANDSCAPE_WIDTH}
+        height={LANDSCAPE_HEIGHT}
         fps={FPS}
         durationInFrames={Math.round((defaultProps.timeline.totalDurationMs / 1000) * FPS) || 1}
         schema={episodeSchema}
@@ -53,7 +64,7 @@ export const RemotionRoot: React.FC = () => {
         calculateMetadata={({ props }) => {
           const timeline = props.timeline as EpisodeProps["timeline"];
           const durationInFrames = Math.max(1, Math.round((timeline.totalDurationMs / 1000) * FPS));
-          return { durationInFrames, fps: FPS, width: WIDTH, height: HEIGHT };
+          return { durationInFrames, fps: FPS, ...dimensionsFor(props.contentType) };
         }}
       />
       <Composition<typeof thumbnailSchema, ThumbnailProps>
