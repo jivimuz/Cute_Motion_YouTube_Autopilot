@@ -54,17 +54,29 @@ export const Scene3D: React.FC<Scene3DProps> = ({ width, height, characters, cam
   const sky = skyColorFor[lighting ?? "bright"] ?? skyColorFor.bright;
   const ground = groundColorFor[lighting ?? "bright"] ?? groundColorFor.bright;
 
+  // A fixed (vertical) FOV camera sees a much narrower *horizontal* slice
+  // in portrait than in landscape - the same character spacing/distance
+  // that frames nicely at 16:9 crops and overlaps faces at 9:16. Rather
+  // than just pulling the camera back (which would also shrink the
+  // subject and leave the shot looking distant/empty), a portrait shot
+  // also brings the characters closer together, the way a real camera
+  // operator would re-stage a duo shot for a vertical frame instead of
+  // just zooming out of the same wide landscape blocking.
+  const aspect = width / height;
+  const isPortrait = aspect < 1;
+
   const m = (cameraMovement ?? "").toLowerCase();
   const ease = Easing.bezier(0.33, 0, 0.2, 1);
-  let camZ = 6.5;
+  const [zFar, zNear] = isPortrait ? [9.8, 8.3] : [7.6, 6.2];
+  let camZ = zFar;
   let camX = 0;
-  if (m.includes("zoom in")) camZ = interpolate(progress, [0, 1], [6.5, 5.2], { easing: ease });
-  else if (m.includes("zoom out")) camZ = interpolate(progress, [0, 1], [5.2, 6.5], { easing: ease });
+  if (m.includes("zoom in")) camZ = interpolate(progress, [0, 1], [zFar, zNear], { easing: ease });
+  else if (m.includes("zoom out")) camZ = interpolate(progress, [0, 1], [zNear, zFar], { easing: ease });
   else if (m.includes("pan right")) camX = interpolate(progress, [0, 1], [-1, 1], { easing: ease });
   else if (m.includes("pan left")) camX = interpolate(progress, [0, 1], [1, -1], { easing: ease });
 
   const activeCount = Math.max(1, characters.length);
-  const spacing = 1.9;
+  const spacing = isPortrait ? 1.15 : 1.9;
   const totalWidth = (activeCount - 1) * spacing;
 
   return (
