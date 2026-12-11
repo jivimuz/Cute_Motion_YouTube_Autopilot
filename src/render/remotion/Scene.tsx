@@ -14,6 +14,9 @@ export interface CharacterVisual {
 interface SceneProps {
   scene: TimelineScene;
   characters: Record<string, CharacterVisual>;
+  /** Speakers who were already present in the immediately-previous scene -
+   * they get a subtle "still here" settle instead of a fresh pop-in entrance. */
+  continuingSpeakers?: Set<string>;
 }
 
 // A deterministic per-character phase so idle motion never ticks in
@@ -39,42 +42,75 @@ const CAMERA_EASE = Easing.bezier(0.33, 0, 0.2, 1);
 // scenery, which is an acceptable crop but character mutilation is not.
 const STAGE_WIDTH = 1920;
 const STAGE_HEIGHT = 1080;
-const CHARACTER_WIDTH = 380;
+const CHARACTER_WIDTH = 475;
 const CHARACTER_GAP = 90;
 
-function cameraTransform(movement: string | undefined, progress: number): string {
+// A fixed zoom/pan amount regardless of shot length or story beat is the
+// signature of a canned preset, not direction: a quick, surprising beat
+// should push harder and faster than a long, quiet one. durationMs scales
+// intensity against a 4s reference shot (shorter = punchier, longer = a
+// gentler drift so it doesn't look like it's still crawling 10s in), and
+// emphasize bumps it further for a scene that lands on a "surprised" beat.
+function cameraTransform(movement: string | undefined, progress: number, durationMs: number, emphasize: boolean): string {
   const m = (movement ?? "").toLowerCase();
   const opts = { easing: CAMERA_EASE, extrapolateRight: "clamp" as const };
+  const durationFactor = Math.max(0.6, Math.min(1.4, 4000 / Math.max(1, durationMs)));
+  const intensity = durationFactor * (emphasize ? 1.15 : 1);
   // A shot is never perfectly frozen: even a "none" move gets an
   // almost-imperceptible continuous drift instead of a dead static frame.
-  const drift = interpolate(progress, [0, 1], [1, 1.018], opts);
+  const drift = interpolate(progress, [0, 1], [1, 1 + 0.018 * intensity], opts);
 
   if (m.includes("zoom in")) {
-    return `scale(${interpolate(progress, [0, 1], [1, 1.16], opts)})`;
+    return `scale(${interpolate(progress, [0, 1], [1, 1 + 0.16 * intensity], opts)})`;
   }
   if (m.includes("zoom out")) {
-    return `scale(${interpolate(progress, [0, 1], [1.16, 1], opts)})`;
+    return `scale(${interpolate(progress, [0, 1], [1 + 0.16 * intensity, 1], opts)})`;
   }
   if (m.includes("pan right")) {
-    const x = interpolate(progress, [0, 1], [-28, 28], opts);
+    const x = interpolate(progress, [0, 1], [-28 * intensity, 28 * intensity], opts);
     return `translateX(${x}px) scale(${drift})`;
   }
   if (m.includes("pan left")) {
-    const x = interpolate(progress, [0, 1], [28, -28], opts);
+    const x = interpolate(progress, [0, 1], [28 * intensity, -28 * intensity], opts);
     return `translateX(${x}px) scale(${drift})`;
   }
   return `scale(${drift})`;
 }
 
-export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
+export const Scene: React.FC<SceneProps> = ({ scene, characters, continuingSpeakers }) => {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
-  const stageScale = Math.max(width / STAGE_WIDTH, height / STAGE_HEIGHT);
+  const isPortrait = height > width;
+  const baseStageScale = Math.max(width / STAGE_WIDTH, height / STAGE_HEIGHT);
+  // Portrait's zero-vertical-crop cover fit shows the *entire* original
+  // 1920x1080 art - sky all the way down to the ground - stretched to fill
+  // a much taller frame, so the sky reads as a vast empty expanse above a
+  // thin ground strip, with the (now vertically centered) character
+  // floating in the middle of it. A bit of extra zoom, re-centered on the
+  // art's ground/horizon band instead of its true geometric middle, crops
+  // some of that empty sky off the top so the character reads as standing
+  // in front of the scene instead of floating above it. Landscape is
+  // unaffected (its baseStageScale is already an exact, uncropped 1:1 fit).
+  const PORTRAIT_ZOOM = 1.6;
+  const PORTRAIT_FOCUS_Y = 720;
+  const stageScale = isPortrait ? baseStageScale * PORTRAIT_ZOOM : baseStageScale;
   const stageLeft = (width - STAGE_WIDTH * stageScale) / 2;
-  const stageTop = (height - STAGE_HEIGHT * stageScale) / 2;
+  const centeredStageTop = (height - STAGE_HEIGHT * stageScale) / 2;
+  const focusedStageTop = height / 2 - PORTRAIT_FOCUS_Y * stageScale;
+  const stageTop = isPortrait
+    ? Math.min(0, Math.max(height - STAGE_HEIGHT * stageScale, focusedStageTop))
+    : centeredStageTop;
+  // Where the background's grass/ground band actually lands on screen, given
+  // the stage transform above - the character's feet must be pinned to this
+  // exact pixel, not just "centered in the frame", or it reads as floating
+  // whenever the background's own zoom/focus puts the ground somewhere else.
+  const GROUND_STAGE_Y = 900;
+  const groundScreenY = stageTop + GROUND_STAGE_Y * stageScale;
+  const characterPaddingBottom = Math.max(0, height - groundScreenY);
   const relativeMs = (frame / fps) * 1000;
   const absoluteMs = scene.startMs + relativeMs;
   const sceneDurationMs = Math.max(1, scene.endMs - scene.startMs);
+  const sceneHasEmphasis = scene.lines.some((l) => l.expression === "surprised");
   const progress = Math.min(1, relativeMs / sceneDurationMs);
   const skyStops = pickSkyGradient(scene.lighting);
 
@@ -98,6 +134,7 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
   const activeSpeaker = scene.lines.find((l) => absoluteMs >= l.startMs && absoluteMs < l.endMs);
   const isNarratorLine = activeSpeaker?.speaker === "narrator";
   const speakerColor = activeSpeaker && !isNarratorLine ? characters[activeSpeaker.speaker]?.primary : undefined;
+  const captionFontSize = isNarratorLine ? (isPortrait ? 34 : 36) : isPortrait ? 40 : 44;
 
   // A fresh little pop-in per line (not per scene) - driven off how far into
   // *this line* we are, so captions arrive with the dialogue instead of
@@ -138,7 +175,7 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
 
   return (
     <AbsoluteFill style={{ overflow: "hidden", opacity: cutFade }}>
-      <AbsoluteFill style={{ transform: cameraTransform(scene.cameraMovement, progress) }}>
+      <AbsoluteFill style={{ transform: cameraTransform(scene.cameraMovement, progress, sceneDurationMs, sceneHasEmphasis) }}>
         <div
           style={{
             position: "absolute",
@@ -164,7 +201,7 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
               flexDirection: "row",
               alignItems: "flex-end",
               gap: CHARACTER_GAP,
-              paddingBottom: 150,
+              paddingBottom: characterPaddingBottom,
               transform: `scale(${charRowScale})`,
               transformOrigin: "center bottom",
             }}
@@ -194,6 +231,7 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
                 flip={idx % 2 === 1}
                 entranceDelay={idx * 5}
                 seed={seedFromName(name)}
+                isContinuing={continuingSpeakers?.has(name) ?? false}
               />
             ))}
           </div>
@@ -240,8 +278,8 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
           <div
             style={{
               maxWidth: Math.min(1100, width * 0.92),
-              padding: "10px 26px",
-              borderRadius: 22,
+              padding: "14px 32px",
+              borderRadius: 26,
               background: "rgba(22,18,14,0.58)",
               display: "flex",
               alignItems: "center",
@@ -249,12 +287,12 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
             }}
           >
             {speakerColor && (
-              <span style={{ width: 11, height: 11, borderRadius: "50%", background: speakerColor, flexShrink: 0 }} />
+              <span style={{ width: 14, height: 14, borderRadius: "50%", background: speakerColor, flexShrink: 0 }} />
             )}
             <span
               style={{
                 fontFamily: "sans-serif",
-                fontSize: isNarratorLine ? 22 : 26,
+                fontSize: captionFontSize,
                 fontStyle: isNarratorLine ? "italic" : "normal",
                 color: "#ffffff",
                 textAlign: "center",

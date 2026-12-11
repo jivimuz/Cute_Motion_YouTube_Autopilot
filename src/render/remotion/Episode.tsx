@@ -12,16 +12,27 @@ export type EpisodeProps = {
   contentType?: "landscape" | "short";
 } & Record<string, unknown>;
 
+// Each scene is a separate Sequence, so characters normally remount - and
+// fully replay their "pop in from nothing" entrance - on every single scene
+// cut, even one who was already mid-conversation a moment ago. That reads
+// as the dominant, mechanical rhythm of a whole video. Tracking which
+// speakers carry over from the immediately-previous scene lets Scene give
+// them a subtler "still here" settle instead of a fresh arrival.
+function speakerSet(scene: Timeline["scenes"][number], characters: Record<string, CharacterVisual>): Set<string> {
+  return new Set(scene.lines.map((l) => l.speaker).filter((name) => name !== "narrator" && characters[name]));
+}
+
 export const Episode: React.FC<EpisodeProps> = ({ timeline, characters }) => {
   const { fps } = useVideoConfig();
   return (
     <>
-      {timeline.scenes.map((scene) => {
+      {timeline.scenes.map((scene, i) => {
         const from = Math.round((scene.startMs / 1000) * fps);
         const durationInFrames = Math.max(1, Math.round(((scene.endMs - scene.startMs) / 1000) * fps));
+        const continuingSpeakers = i > 0 ? speakerSet(timeline.scenes[i - 1], characters) : new Set<string>();
         return (
           <Sequence key={scene.sceneNumber} from={from} durationInFrames={durationInFrames} name={`Scene ${scene.sceneNumber}`}>
-            <Scene scene={scene} characters={characters} />
+            <Scene scene={scene} characters={characters} continuingSpeakers={continuingSpeakers} />
           </Sequence>
         );
       })}
