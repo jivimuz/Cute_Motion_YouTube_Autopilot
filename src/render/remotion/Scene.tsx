@@ -69,6 +69,7 @@ function cameraTransform(movement: string | undefined, progress: number): string
 export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
+  const isPortrait = height > width;
   const stageScale = Math.max(width / STAGE_WIDTH, height / STAGE_HEIGHT);
   const stageLeft = (width - STAGE_WIDTH * stageScale) / 2;
   const stageTop = (height - STAGE_HEIGHT * stageScale) / 2;
@@ -98,6 +99,7 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
   const activeSpeaker = scene.lines.find((l) => absoluteMs >= l.startMs && absoluteMs < l.endMs);
   const isNarratorLine = activeSpeaker?.speaker === "narrator";
   const speakerColor = activeSpeaker && !isNarratorLine ? characters[activeSpeaker.speaker]?.primary : undefined;
+  const captionFontSize = isNarratorLine ? (isPortrait ? 34 : 36) : isPortrait ? 40 : 44;
 
   // A fresh little pop-in per line (not per scene) - driven off how far into
   // *this line* we are, so captions arrive with the dialogue instead of
@@ -157,14 +159,14 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
           />
         </div>
 
-        <AbsoluteFill style={{ justifyContent: "center", alignItems: "flex-end", flexDirection: "row" }}>
+        <AbsoluteFill style={{ justifyContent: "center", alignItems: isPortrait ? "center" : "flex-end", flexDirection: "row" }}>
           <div
             style={{
               display: "flex",
               flexDirection: "row",
               alignItems: "flex-end",
               gap: CHARACTER_GAP,
-              paddingBottom: 150,
+              paddingBottom: isPortrait ? 0 : 195,
               transform: `scale(${charRowScale})`,
               transformOrigin: "center bottom",
             }}
@@ -240,8 +242,8 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
           <div
             style={{
               maxWidth: Math.min(1100, width * 0.92),
-              padding: "10px 26px",
-              borderRadius: 22,
+              padding: "14px 32px",
+              borderRadius: 26,
               background: "rgba(22,18,14,0.58)",
               display: "flex",
               alignItems: "center",
@@ -249,12 +251,12 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
             }}
           >
             {speakerColor && (
-              <span style={{ width: 11, height: 11, borderRadius: "50%", background: speakerColor, flexShrink: 0 }} />
+              <span style={{ width: 14, height: 14, borderRadius: "50%", background: speakerColor, flexShrink: 0 }} />
             )}
             <span
               style={{
                 fontFamily: "sans-serif",
-                fontSize: isNarratorLine ? 22 : 26,
+                fontSize: captionFontSize,
                 fontStyle: isNarratorLine ? "italic" : "normal",
                 color: "#ffffff",
                 textAlign: "center",
