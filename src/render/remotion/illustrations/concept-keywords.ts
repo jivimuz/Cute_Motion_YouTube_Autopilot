@@ -20,7 +20,29 @@ export type ConceptKind =
   | "none";
 
 export const CONCEPT_KEYWORDS: Record<Exclude<ConceptKind, "none">, string[]> = {
-  rainbow: ["rainbow", "pelangi", "prism", "prisma"],
+  // Beyond the word "rainbow"/"prism" itself, cover how a story actually
+  // narrates the light-splitting explanation (the real educational payload),
+  // so that scene gets the diagram too - not just the establishing/finale
+  // shots that happen to say "rainbow" outright. Each phrase stays specific
+  // to optics (not bare "bends"/"splits" alone) to avoid false-matching an
+  // unrelated story.
+  rainbow: [
+    "rainbow",
+    "pelangi",
+    "prism",
+    "prisma",
+    "refract",
+    "refracts",
+    "refracting",
+    "refraction",
+    "bends the light",
+    "light bends",
+    "bend the light",
+    "splits into colors",
+    "splitting into colors",
+    "split into colors",
+    "hiding every color",
+  ],
   waterCycle: [
     "water cycle",
     "siklus air",

@@ -14,6 +14,9 @@ export interface CharacterVisual {
 interface SceneProps {
   scene: TimelineScene;
   characters: Record<string, CharacterVisual>;
+  /** Speakers who were already present in the immediately-previous scene -
+   * they get a subtle "still here" settle instead of a fresh pop-in entrance. */
+  continuingSpeakers?: Set<string>;
 }
 
 // A deterministic per-character phase so idle motion never ticks in
@@ -42,31 +45,39 @@ const STAGE_HEIGHT = 1080;
 const CHARACTER_WIDTH = 475;
 const CHARACTER_GAP = 90;
 
-function cameraTransform(movement: string | undefined, progress: number): string {
+// A fixed zoom/pan amount regardless of shot length or story beat is the
+// signature of a canned preset, not direction: a quick, surprising beat
+// should push harder and faster than a long, quiet one. durationMs scales
+// intensity against a 4s reference shot (shorter = punchier, longer = a
+// gentler drift so it doesn't look like it's still crawling 10s in), and
+// emphasize bumps it further for a scene that lands on a "surprised" beat.
+function cameraTransform(movement: string | undefined, progress: number, durationMs: number, emphasize: boolean): string {
   const m = (movement ?? "").toLowerCase();
   const opts = { easing: CAMERA_EASE, extrapolateRight: "clamp" as const };
+  const durationFactor = Math.max(0.6, Math.min(1.4, 4000 / Math.max(1, durationMs)));
+  const intensity = durationFactor * (emphasize ? 1.15 : 1);
   // A shot is never perfectly frozen: even a "none" move gets an
   // almost-imperceptible continuous drift instead of a dead static frame.
-  const drift = interpolate(progress, [0, 1], [1, 1.018], opts);
+  const drift = interpolate(progress, [0, 1], [1, 1 + 0.018 * intensity], opts);
 
   if (m.includes("zoom in")) {
-    return `scale(${interpolate(progress, [0, 1], [1, 1.16], opts)})`;
+    return `scale(${interpolate(progress, [0, 1], [1, 1 + 0.16 * intensity], opts)})`;
   }
   if (m.includes("zoom out")) {
-    return `scale(${interpolate(progress, [0, 1], [1.16, 1], opts)})`;
+    return `scale(${interpolate(progress, [0, 1], [1 + 0.16 * intensity, 1], opts)})`;
   }
   if (m.includes("pan right")) {
-    const x = interpolate(progress, [0, 1], [-28, 28], opts);
+    const x = interpolate(progress, [0, 1], [-28 * intensity, 28 * intensity], opts);
     return `translateX(${x}px) scale(${drift})`;
   }
   if (m.includes("pan left")) {
-    const x = interpolate(progress, [0, 1], [28, -28], opts);
+    const x = interpolate(progress, [0, 1], [28 * intensity, -28 * intensity], opts);
     return `translateX(${x}px) scale(${drift})`;
   }
   return `scale(${drift})`;
 }
 
-export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
+export const Scene: React.FC<SceneProps> = ({ scene, characters, continuingSpeakers }) => {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
   const isPortrait = height > width;
@@ -99,6 +110,7 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
   const relativeMs = (frame / fps) * 1000;
   const absoluteMs = scene.startMs + relativeMs;
   const sceneDurationMs = Math.max(1, scene.endMs - scene.startMs);
+  const sceneHasEmphasis = scene.lines.some((l) => l.expression === "surprised");
   const progress = Math.min(1, relativeMs / sceneDurationMs);
   const skyStops = pickSkyGradient(scene.lighting);
 
@@ -163,7 +175,7 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
 
   return (
     <AbsoluteFill style={{ overflow: "hidden", opacity: cutFade }}>
-      <AbsoluteFill style={{ transform: cameraTransform(scene.cameraMovement, progress) }}>
+      <AbsoluteFill style={{ transform: cameraTransform(scene.cameraMovement, progress, sceneDurationMs, sceneHasEmphasis) }}>
         <div
           style={{
             position: "absolute",
@@ -219,6 +231,7 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
                 flip={idx % 2 === 1}
                 entranceDelay={idx * 5}
                 seed={seedFromName(name)}
+                isContinuing={continuingSpeakers?.has(name) ?? false}
               />
             ))}
           </div>

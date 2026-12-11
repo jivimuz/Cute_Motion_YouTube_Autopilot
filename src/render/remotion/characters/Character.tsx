@@ -17,7 +17,18 @@ export interface CharacterProps {
   /** Per-character phase offset so idle motion (breathing, sway, blinking)
    * never ticks in lockstep across different characters on screen. */
   seed?: number;
+  /** True if this character was already on screen in the previous scene -
+   * gives a quick, subtle "still here" settle instead of a fresh pop-in,
+   * so a continuing conversation doesn't look like everyone teleports away
+   * and back on every single scene cut. */
+  isContinuing?: boolean;
 }
+
+// A fresh arrival pops up from a noticeably smaller/lower/faded state. A
+// character who was already here a moment ago just needs a quick, small
+// re-settle - no fade, almost no bounce - so the cut reads as "still here",
+// not "gone and back".
+const CONTINUING_SPRING = { damping: 20, mass: 0.4 };
 
 // Each expression gets its own entrance feel instead of one generic spring
 // reused everywhere: a jolt for surprise, a bouncier settle for happy, a
@@ -55,6 +66,7 @@ export const Character: React.FC<CharacterProps> = ({
   flip,
   entranceDelay = 0,
   seed = 0,
+  isContinuing = false,
 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -63,12 +75,16 @@ export const Character: React.FC<CharacterProps> = ({
   const entrance = spring({
     frame: entranceFrame,
     fps,
-    config: ENTRANCE_SPRING[expression],
-    durationInFrames: Math.round(fps * 0.5),
+    config: isContinuing ? CONTINUING_SPRING : ENTRANCE_SPRING[expression],
+    durationInFrames: Math.round(fps * (isContinuing ? 0.25 : 0.5)),
   });
-  const entranceOpacity = interpolate(entrance, [0, 1], [0, 1], { extrapolateRight: "clamp" });
-  const entranceScale = interpolate(entrance, [0, 1], [0.82, 1]);
-  const bobY = interpolate(entrance, [0, 1], [10, -6]);
+  const entranceOpacity = isContinuing
+    ? interpolate(entrance, [0, 1], [0.9, 1], { extrapolateRight: "clamp" })
+    : interpolate(entrance, [0, 1], [0, 1], { extrapolateRight: "clamp" });
+  const entranceScale = isContinuing
+    ? interpolate(entrance, [0, 1], [0.97, 1])
+    : interpolate(entrance, [0, 1], [0.82, 1]);
+  const bobY = isContinuing ? interpolate(entrance, [0, 1], [4, -2]) : interpolate(entrance, [0, 1], [10, -6]);
 
   // A silent character still breathes - a slow, continuous scale wobble so
   // nothing on screen ever reads as a frozen, lifeless frame.
