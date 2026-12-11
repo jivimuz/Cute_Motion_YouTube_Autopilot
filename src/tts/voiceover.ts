@@ -24,6 +24,13 @@ export interface ScriptScene {
   lighting?: string;
   background?: string;
   soundEffects?: string[];
+  /** An optional physical interaction beat for this scene, beyond plain
+   * talking: "point" (the active speaker gestures at something exciting),
+   * "together" (every character on screen throws their arms up in a
+   * synced cheer - a resolution/celebration beat), "jump" (the active
+   * speaker bounces with extra energy). See AGENTS.md's script-writing
+   * guidance for when to use each. */
+  interaction?: "point" | "together" | "jump";
   lines: ScriptLine[];
 }
 
@@ -49,6 +56,7 @@ export interface TimelineScene {
   lighting?: string;
   background?: string;
   soundEffects?: string[];
+  interaction?: "point" | "together" | "jump";
   startMs: number;
   endMs: number;
   lines: TimelineLine[];
@@ -177,6 +185,7 @@ export async function buildVoiceover(
       lighting: scene.lighting,
       background: scene.background,
       soundEffects: scene.soundEffects,
+      interaction: scene.interaction,
       startMs: sceneStart,
       endMs: cursorMs,
       lines: timelineLines,

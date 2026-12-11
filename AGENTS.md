@@ -59,7 +59,16 @@ list.
 1. **Pick a topic and write the story yourself** using only the channel's
    existing characters (add a new one with `add-character` only if the story
    truly needs it). Keep language simple and age-appropriate; avoid repeating
-   the same plot shape episode after episode.
+   the same plot shape episode after episode. Vary the scene *structure*
+   itself, not just the topic: don't write every scene as "character A says a
+   line, character B replies" — alternate with a scene that's mostly one
+   character reacting physically to something, a scene where characters
+   disagree or tease each other before agreeing, a scene with a small
+   mistake/surprise/misunderstanding that gets resolved, a quiet
+   one-character beat, and a shared celebration near the end. A story that's
+   just evenly-paced back-and-forth dialogue reads as flat no matter how
+   polished the animation is — the renderer can only dramatize what the
+   script actually gives it structural variety to work with.
 2. **Write an explicit hook first, before the rest of the script.** The first
    line spoken (scene 1, first `lines` entry) must grab attention in the first
    2-4 seconds — no slow "once upon a time" preamble. Use one of these
@@ -89,6 +98,7 @@ list.
          "environment": "short scene-setting label, shown as on-screen text",
          "cameraMovement": "one of: zoom in, zoom out, pan left, pan right, none",
          "lighting": "one of: soft, golden, night, bright, stormy (picks the background gradient)",
+         "interaction": "optional: point|together|jump - a physical beat for this scene, see below",
          "lines": [
            { "speaker": "narrator", "text": "..." },
            { "speaker": "BIMO", "text": "...", "expression": "happy|curious|surprised|neutral" }
@@ -99,6 +109,27 @@ list.
    ```
    `speaker` must be `"narrator"` or an exact existing `character_name`. Each
    line becomes one TTS call, so keep lines short and natural.
+
+   **Give scenes real physical interaction, not just talking heads.** A
+   character who isn't the current speaker already leans in and reacts while
+   the other one talks (no script changes needed for that - it's automatic).
+   On top of that, set the scene-level `"interaction"` field whenever the
+   moment calls for it:
+   - `"point"` - the active speaker gestures at something exciting (works
+     well alongside a `"curious"`/`"surprised"` line about something just
+     noticed, e.g. the thing the concept illustration is showing).
+   - `"together"` - every character on screen throws their arms up in one
+     synced cheer; save this for a real shared payoff (the resolution, the
+     "we figured it out!" beat), not every happy line, or it stops reading
+     as special.
+   - `"jump"` - the active speaker bounces with extra energy; good for a
+     burst of excitement that doesn't need the whole-group cheer of
+     `"together"`.
+   Don't set `"interaction"` on every scene - like camera movement, it should
+   punctuate specific beats, not run constantly. A script with 2-4
+   interaction beats spread across it (not back-to-back) reads far livelier
+   than one with none, and far better than one where every single scene has
+   one.
 
    **Orientation and target length.** `--type` fully controls both,
    automatically — nothing else to set:
