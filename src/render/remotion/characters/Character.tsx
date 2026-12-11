@@ -119,6 +119,14 @@ export const Character: React.FC<CharacterProps> = ({
   // on cue that two characters are actually listening to each other.
   const listenLean = isListening ? 4 * Math.sin(frame / 18 + seed) : 0;
 
+  // A slow, subtle 3D-style turn (perspective + rotateY) layered on top of
+  // the breathing wobble - a flat character never turns even a few degrees
+  // toward or away from camera, which is part of what makes a pose look
+  // pasted-on rather than occupying real space. Kept small: this is a
+  // depth cue for an otherwise-flat 2D character, not an attempt to fake
+  // an actual 3D turnaround.
+  const turnDeg = 5 * Math.sin(frame / 70 + seed * 2.1);
+
   // Smooth sine (no abs()) - abs(sin) has a velocity-reversal cusp every
   // half-cycle that reads as a twitch; a plain sine stays natural.
   const mouthOpen = thumbnailBoost ? 0.62 : isSpeaking ? 0.3 + 0.32 * (0.5 + 0.5 * Math.sin(frame / 2.4 + seed)) : 0.07;
@@ -229,7 +237,7 @@ export const Character: React.FC<CharacterProps> = ({
       viewBox="-30 -20 260 240"
       style={{
         opacity: entranceOpacity,
-        transform: `translateY(${bobY - jumpBounce}px) scale(${entranceScale * breathe}) scaleX(${flip ? -1 : 1}) rotate(${listenLean}deg)`,
+        transform: `perspective(1400px) rotateY(${turnDeg}deg) translateY(${bobY - jumpBounce}px) scale(${entranceScale * breathe}) scaleX(${flip ? -1 : 1}) rotate(${listenLean}deg)`,
         overflow: "visible",
       }}
     >
