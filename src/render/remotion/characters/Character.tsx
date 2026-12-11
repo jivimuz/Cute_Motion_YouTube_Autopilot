@@ -22,6 +22,13 @@ export interface CharacterProps {
    * so a continuing conversation doesn't look like everyone teleports away
    * and back on every single scene cut. */
   isContinuing?: boolean;
+  /** Freezes a single, maximally expressive pose instead of whatever an
+   * arbitrary animation frame happens to land on - no blink, no mid-phase
+   * idle mouth state, a stronger eye/brow curve. Used only by the CTR
+   * thumbnail, which renders one still frame and needs its one shot at an
+   * expression to always land fully "open", not a half-blinked or
+   * half-closed-mouth frame a sine wave happened to be at. */
+  thumbnailBoost?: boolean;
 }
 
 // A fresh arrival pops up from a noticeably smaller/lower/faded state. A
@@ -67,6 +74,7 @@ export const Character: React.FC<CharacterProps> = ({
   entranceDelay = 0,
   seed = 0,
   isContinuing = false,
+  thumbnailBoost = false,
 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -92,15 +100,17 @@ export const Character: React.FC<CharacterProps> = ({
 
   // Smooth sine (no abs()) - abs(sin) has a velocity-reversal cusp every
   // half-cycle that reads as a twitch; a plain sine stays natural.
-  const mouthOpen = isSpeaking ? 0.3 + 0.32 * (0.5 + 0.5 * Math.sin(frame / 2.4 + seed)) : 0.07;
+  const mouthOpen = thumbnailBoost ? 0.62 : isSpeaking ? 0.3 + 0.32 * (0.5 + 0.5 * Math.sin(frame / 2.4 + seed)) : 0.07;
 
   // Periodic natural blink, phase-offset per character so a two-character
   // shot never blinks in unison.
   const blinkCycle = (frame + seed * 41) % 150;
-  const blinkCloseness = blinkCycle > 144 ? Math.sin(((blinkCycle - 144) / 6) * Math.PI) : 0;
+  const blinkCloseness = thumbnailBoost ? 0 : blinkCycle > 144 ? Math.sin(((blinkCycle - 144) / 6) * Math.PI) : 0;
 
-  const eyeCurve = expression === "happy" ? -6 : expression === "surprised" ? 10 : expression === "curious" ? -2 : 0;
-  const browY = expression === "curious" ? -4 : expression === "surprised" ? -8 : 0;
+  const expressionBoost = thumbnailBoost ? 1.6 : 1;
+  const eyeCurve =
+    (expression === "happy" ? -6 : expression === "surprised" ? 10 : expression === "curious" ? -2 : 0) * expressionBoost;
+  const browY = (expression === "curious" ? -4 : expression === "surprised" ? -8 : 0) * expressionBoost;
   const eyeOpenness = 1 - blinkCloseness * 0.92;
 
   // Arms: idle sway by default, an alternating explaining/gesturing motion

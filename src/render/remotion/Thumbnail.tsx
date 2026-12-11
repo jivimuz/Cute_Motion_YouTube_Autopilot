@@ -50,7 +50,7 @@ export const Thumbnail: React.FC<ThumbnailProps> = ({
   // go noticeably bigger relative to its own canvas, not just a scaled-
   // down landscape layout.
   const isPortrait = height > width;
-  const fontSize = isPortrait ? 88 : 110;
+  const fontSize = isPortrait ? 96 : 120;
   const charScale = isPortrait ? 2.6 : 1.9;
   const burstSize = isPortrait ? 1700 : 2040;
   // The text and character never share vertical space - a reserved top
@@ -64,6 +64,12 @@ export const Thumbnail: React.FC<ThumbnailProps> = ({
   const conceptSize = Math.min(width, height) * (isPortrait ? 0.42 : 0.3);
   const conceptTop = textZoneHeight + height * 0.02;
   const conceptLeft = width * 0.05;
+  // A small attention badge mirrors the concept card on the opposite
+  // corner - every thumbnail gets one, concept diagram or not, since it's
+  // a pure attention accent rather than something tied to the topic.
+  const badgeSize = conceptSize * 0.52;
+  const badgeTop = conceptTop;
+  const badgeRight = width * 0.05;
 
   return (
     <AbsoluteFill style={{ overflow: "hidden" }}>
@@ -89,12 +95,65 @@ export const Thumbnail: React.FC<ThumbnailProps> = ({
         }}
       />
 
+      {/* a glowing accent ring behind the subject - a classic viral-thumbnail
+          "spotlight" cue that gives the character a focal badge to pop out
+          of, instead of just sitting on the plain scene background */}
+      <div
+        style={{
+          position: "absolute",
+          left: "50%",
+          bottom: height * 0.02,
+          width: burstSize * 0.52,
+          height: burstSize * 0.52,
+          transform: "translate(-50%, 15%)",
+          borderRadius: "50%",
+          border: `${Math.round(burstSize * 0.012)}px solid rgba(255,255,255,0.6)`,
+          boxShadow: "0 0 50px rgba(255,214,10,0.5)",
+        }}
+      />
+
       {/* vignette so bright backgrounds don't fight the text/character for attention */}
       <AbsoluteFill
         style={{
           background: "radial-gradient(ellipse at 50% 62%, rgba(0,0,0,0) 42%, rgba(0,0,0,0.4) 100%)",
         }}
       />
+
+      {/* a bold alert badge in the mirrored corner - present on every
+          thumbnail (unlike the concept diagram, which only shows when the
+          topic matches one) so there's always a punchy, sticker-style
+          attention cue, the way high-CTR thumbnails use an exclamation or
+          arrow accent regardless of subject matter */}
+      <div
+        style={{
+          position: "absolute",
+          top: badgeTop,
+          right: badgeRight,
+          width: badgeSize,
+          height: badgeSize,
+          borderRadius: "50%",
+          background: "radial-gradient(circle at 35% 30%, #FF8A75, #E63946)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          transform: "rotate(12deg)",
+          border: `${Math.round(badgeSize * 0.055)}px solid #FFFFFF`,
+          boxShadow: `0 ${Math.round(badgeSize * 0.09)}px 0 rgba(0,0,0,0.35), 0 0 30px rgba(230,57,70,0.55)`,
+        }}
+      >
+        <span
+          style={{
+            fontFamily: "sans-serif",
+            fontWeight: 900,
+            fontSize: badgeSize * 0.56,
+            color: "#FFFFFF",
+            transform: "rotate(-12deg)",
+            textShadow: "0 3px 0 rgba(0,0,0,0.3)",
+          }}
+        >
+          !
+        </span>
+      </div>
 
       {concept !== "none" && (
         <ConceptIllustration
@@ -138,6 +197,7 @@ export const Thumbnail: React.FC<ThumbnailProps> = ({
             shape={character.shape}
             expression={expression}
             isSpeaking
+            thumbnailBoost
           />
         </div>
       </div>
@@ -174,7 +234,9 @@ export const Thumbnail: React.FC<ThumbnailProps> = ({
             letterSpacing: -1,
             padding: `${fontSize * 0.08}px ${fontSize * 0.26}px`,
             borderRadius: fontSize * 0.22,
-            boxShadow: `0 ${Math.round(fontSize * 0.11)}px 0 rgba(0,0,0,0.4)`,
+            textShadow: "0 3px 0 rgba(0,0,0,0.22)",
+            WebkitTextStroke: "1.5px rgba(23,18,11,0.5)",
+            boxShadow: `0 ${Math.round(fontSize * 0.11)}px 0 rgba(0,0,0,0.4), 0 0 0 6px rgba(255,255,255,0.55)`,
           }}
         >
           {text}
