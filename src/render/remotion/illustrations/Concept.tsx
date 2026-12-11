@@ -100,6 +100,46 @@ function PlantGrowthDiagram({ frame }: { frame: number }) {
   );
 }
 
+function FlowerDiagram({ frame }: { frame: number }) {
+  // A smooth, continuous health cycle (0 wilted .. 1 blooming) rather than
+  // a one-shot animation, so the card still reads correctly no matter what
+  // frame of the loop a still thumbnail happens to capture. The wilted and
+  // healthy petals are the same shape at opposite opacities (crossfade)
+  // instead of real color interpolation - same cheap-but-effective trick
+  // as the other diagrams' opacity-based blends.
+  const health = 0.5 + 0.5 * Math.sin(frame / 50);
+  const stemBend = (1 - health) * 24;
+  const dropT = (frame % 60) / 60;
+  const dropY = -70 + dropT * 150;
+  const dropOpacity = dropT < 0.82 ? 0.85 : 0;
+
+  return (
+    <g transform="translate(200 300)">
+      <ellipse cx={0} cy={10} rx={70} ry={14} fill="#8A5A36" />
+      <g transform={`rotate(${stemBend})`}>
+        <line x1={0} y1={0} x2={0} y2={-130} stroke="#4A8F4A" strokeWidth={8} strokeLinecap="round" />
+        <ellipse cx={-24} cy={-70} rx={26} ry={13} fill="#5AA95A" transform="rotate(-25 -24 -70)" />
+        <ellipse cx={24} cy={-70} rx={26} ry={13} fill="#5AA95A" transform="rotate(25 24 -70)" />
+        <g transform="translate(0 -130)">
+          <g opacity={1 - health}>
+            {[0, 72, 144, 216, 288].map((deg, i) => (
+              <ellipse key={i} cx={0} cy={-6} rx={12} ry={16} fill="#B99A7A" transform={`rotate(${deg}) translate(0 10)`} />
+            ))}
+            <circle r={9} fill="#D8C39A" />
+          </g>
+          <g opacity={health}>
+            {[0, 72, 144, 216, 288].map((deg, i) => (
+              <ellipse key={i} cx={0} cy={-18} rx={14} ry={20} fill="#F25C96" transform={`rotate(${deg})`} />
+            ))}
+            <circle r={10} fill="#FFE07A" />
+          </g>
+        </g>
+      </g>
+      <circle cx={70} cy={dropY} r={8} fill="#6FB8E0" opacity={dropOpacity} />
+    </g>
+  );
+}
+
 function SpaceDiagram({ frame }: { frame: number }) {
   const spin = frame * 0.8;
   const twinkle = (seed: number) => 0.4 + 0.6 * Math.abs(Math.sin(frame / 15 + seed));
@@ -265,6 +305,7 @@ const CONCEPT_COMPONENTS: Record<Exclude<ConceptKind, "none">, React.FC<{ frame:
   waterCycle: WaterCycleDiagram,
   magnet: MagnetDiagram,
   plantGrowth: PlantGrowthDiagram,
+  flower: FlowerDiagram,
   space: SpaceDiagram,
   volcano: VolcanoDiagram,
   sound: SoundDiagram,
@@ -276,11 +317,16 @@ const CONCEPT_COMPONENTS: Record<Exclude<ConceptKind, "none">, React.FC<{ frame:
   insect: InsectDiagram,
 };
 
-export const ConceptIllustration: React.FC<{ kind: ConceptKind; frame: number; progress: number }> = ({
-  kind,
-  frame,
-  progress,
-}) => {
+export const ConceptIllustration: React.FC<{
+  kind: ConceptKind;
+  frame: number;
+  progress: number;
+  /** Overrides the default in-scene corner placement - used by the
+   * Thumbnail, which has its own layout and isn't a progress-through-a-
+   * scene context (callers there should also pass progress=0.5 so the
+   * intro/outro slide-in math settles to a no-op scale/position). */
+  style?: React.CSSProperties;
+}> = ({ kind, frame, progress, style }) => {
   if (kind === "none") return null;
   const Diagram = CONCEPT_COMPONENTS[kind];
   const intro = Math.min(1, progress / 0.12);
@@ -301,6 +347,7 @@ export const ConceptIllustration: React.FC<{ kind: ConceptKind; frame: number; p
         opacity,
         transform: `translateX(${slideX}px) rotate(${rotate}deg) scale(${scale})`,
         transformOrigin: "top right",
+        ...style,
       }}
     >
       <svg width="100%" height="100%" viewBox="0 0 400 400" style={{ overflow: "visible" }}>
