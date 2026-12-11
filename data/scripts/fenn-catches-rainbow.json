@@ -2,63 +2,116 @@
   "scenes": [
     {
       "sceneNumber": 1,
-      "environment": "Rain-soaked meadow, sun breaking through clouds",
-      "cameraMovement": "zoom in",
-      "lighting": "golden",
+      "environment": "Misty meadow right after the rain, Fenn sprinting mid-chase toward a rainbow",
+      "cameraMovement": "zoom out",
+      "lighting": "bright",
+      "interaction": "jump",
       "lines": [
-        { "speaker": "Fenn", "text": "Whoa! Where did that giant rainbow just come from?!", "expression": "surprised" },
-        { "speaker": "Pebble", "text": "One second it was raining, and now... rainbow!", "expression": "curious" }
+        { "speaker": "Fenn", "text": "Ten whole minutes I've been chasing this rainbow, and TODAY it's going straight in my treasure jar!", "expression": "surprised" },
+        { "speaker": "Fenn", "text": "Almost... almost got it—", "expression": "happy" },
+        { "speaker": "narrator", "text": "He did not, in fact, almost have it." }
       ]
     },
     {
       "sceneNumber": 2,
-      "environment": "Sunlight sparkling through floating raindrops",
+      "environment": "A hilltop where Pebble and Sprout watch Fenn sprint below like a tiny dot",
       "cameraMovement": "pan right",
       "lighting": "bright",
       "lines": [
-        { "speaker": "Drip", "text": "It's me! Well... tiny drops of me, still floating in the air.", "expression": "happy" },
-        { "speaker": "Sprout", "text": "Drops of YOU make a rainbow?", "expression": "surprised" }
+        { "speaker": "Sprout", "text": "Has he been running since breakfast?", "expression": "surprised" },
+        { "speaker": "Pebble", "text": "...I think he actually believes he can grab it.", "expression": "curious" },
+        { "speaker": "Pebble", "text": "This I have to see.", "expression": "happy" }
       ]
     },
     {
       "sceneNumber": 3,
-      "environment": "Sunlight splitting into colors as it enters a raindrop",
+      "environment": "Fenn skidding to a stop and grabbing a giant leaf like a fishing net",
       "cameraMovement": "zoom in",
       "lighting": "bright",
       "lines": [
-        { "speaker": "Drip", "text": "Sunlight looks plain, but it's secretly hiding every color at once.", "expression": "neutral" },
-        { "speaker": "Drip", "text": "When it zooms into a raindrop, it bends, and splits apart!", "expression": "happy" }
+        { "speaker": "Fenn", "text": "New plan. I'll just scoop it up with THIS!", "expression": "happy" },
+        { "speaker": "narrator", "text": "Scoop complete." },
+        { "speaker": "Fenn", "text": "...these are just wet leaves.", "expression": "neutral" }
       ]
     },
     {
       "sceneNumber": 4,
-      "environment": "A full rainbow arcing over the meadow",
-      "cameraMovement": "pan left",
-      "lighting": "golden",
+      "environment": "The exact patch of grass where the rainbow's end seemed to touch down",
+      "cameraMovement": "zoom in",
+      "lighting": "bright",
       "lines": [
-        { "speaker": "Pebble", "text": "So the raindrop is like a tiny prism!", "expression": "happy" },
-        { "speaker": "Fenn", "text": "Can I catch one and keep it in my pocket?", "expression": "curious" }
+        { "speaker": "Fenn", "text": "Wait — I was RIGHT here! Where did it go?!", "expression": "surprised" },
+        { "speaker": "Drip", "text": "It moved the second you moved, silly hopper.", "expression": "happy" },
+        { "speaker": "Fenn", "text": "That's not funny, Drip. That's... actually kind of annoying.", "expression": "neutral" }
       ]
     },
     {
       "sceneNumber": 5,
-      "environment": "Fenn hopping toward the rainbow across the meadow",
-      "cameraMovement": "zoom out",
-      "lighting": "bright",
+      "environment": "Fenn sitting alone in the wet grass, the rainbow fading behind him",
+      "cameraMovement": "none",
+      "lighting": "golden",
       "lines": [
-        { "speaker": "narrator", "text": "Fenn hopped and hopped, but the rainbow always stayed just as far away." },
-        { "speaker": "Drip", "text": "You can't catch it, Fenn, it moves whenever YOU move!", "expression": "happy" },
-        { "speaker": "Sprout", "text": "That's so weird and SO cool!", "expression": "surprised" }
+        { "speaker": "narrator", "text": "Fenn flopped down in the grass, ears drooping, treasure jar still empty." },
+        { "speaker": "Fenn", "text": "I just wanted ONE pretty thing in that jar...", "expression": "neutral" },
+        { "speaker": "narrator", "text": "Pebble sat down quietly beside him. No lecture. Just company." }
       ]
     },
     {
       "sceneNumber": 6,
-      "environment": "The whole crew together under the fading rainbow, sunset light",
-      "cameraMovement": "zoom out",
+      "environment": "Pebble crouching beside a single raindrop on a leaf, pointing at the light inside it",
+      "cameraMovement": "zoom in",
+      "lighting": "bright",
+      "interaction": "point",
+      "lines": [
+        { "speaker": "Pebble", "text": "Look closer, Fenn — the rainbow isn't ONE thing out there at all.", "expression": "curious" },
+        { "speaker": "Drip", "text": "It's every little raindrop bending sunlight into colors, all at once.", "expression": "happy" },
+        { "speaker": "Pebble", "text": "You can't hold a rainbow... but you CAN hold a raindrop.", "expression": "happy" }
+      ]
+    },
+    {
+      "sceneNumber": 7,
+      "environment": "Drip hovering beside the full rainbow arc, tracing its color bands top to bottom",
+      "cameraMovement": "pan right",
+      "lighting": "bright",
+      "lines": [
+        { "speaker": "Drip", "text": "And that's why red is always on the outside, violet on the inside.", "expression": "happy" },
+        { "speaker": "Drip", "text": "Red bends the least. Violet bends the most. Every single time.", "expression": "neutral" },
+        { "speaker": "Sprout", "text": "Whoa — colors have RULES?!", "expression": "surprised" }
+      ]
+    },
+    {
+      "sceneNumber": 8,
+      "environment": "The crew crouched together around one glowing raindrop, deciding what to do",
+      "cameraMovement": "none",
       "lighting": "golden",
       "lines": [
-        { "speaker": "Pebble", "text": "So next rainbow we see, we'll know the real secret.", "expression": "happy" },
-        { "speaker": "narrator", "text": "Every color of sunlight, hiding in a single raindrop, waiting for the light to bend." }
+        { "speaker": "Fenn", "text": "Okay okay, we jar it NOW before it dries up!", "expression": "happy" },
+        { "speaker": "Sprout", "text": "Wait, shouldn't we show Mom Oak first? She loves rainbows.", "expression": "curious" },
+        { "speaker": "Fenn", "text": "...fine. But we're running there.", "expression": "neutral" },
+        { "speaker": "Sprout", "text": "Deal!", "expression": "happy" }
+      ]
+    },
+    {
+      "sceneNumber": 9,
+      "environment": "The whole crew gathered around the raindrop, a tiny rainbow glowing inside it",
+      "cameraMovement": "zoom out",
+      "lighting": "golden",
+      "interaction": "together",
+      "lines": [
+        { "speaker": "Fenn", "text": "A whole tiny rainbow... right there in one drop?!", "expression": "surprised" },
+        { "speaker": "Sprout", "text": "Jar it, jar it!", "expression": "happy" },
+        { "speaker": "Fenn", "text": "Best treasure I've ever found.", "expression": "happy" }
+      ]
+    },
+    {
+      "sceneNumber": 10,
+      "environment": "Sunset meadow, Fenn's treasure jar glowing softly with the raindrop's colors",
+      "cameraMovement": "pan left",
+      "lighting": "golden",
+      "lines": [
+        { "speaker": "narrator", "text": "And so Fenn's treasure jar got its most impossible treasure yet — a rainbow, caught the smart way." },
+        { "speaker": "Fenn", "text": "Next time, I'm catching a cloud.", "expression": "happy" },
+        { "speaker": "Drip", "text": "Oh no.", "expression": "surprised" }
       ]
     }
   ]

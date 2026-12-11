@@ -58,7 +58,18 @@ list.
 
 1. **Pick a topic and write the story yourself** using only the channel's
    existing characters (add a new one with `add-character` only if the story
-   truly needs it). Keep language simple and age-appropriate; avoid repeating
+   truly needs it). Before settling on a topic, if a web search tool is
+   available, spend one search checking what's *currently* a popular
+   curiosity/"why does X happen" question or kids-science angle (search
+   something like "<niche> trending youtube shorts topics <current month/
+   year>") — picking a topic people are already actively curious about and
+   searching for is a real, legitimate discoverability lever, unlike
+   clickbait. Never let a trending search bend the story into something
+   outside the channel's niche, age range, or the non-human-characters rule
+   just because it's popular — an on-trend angle only helps if it's also a
+   genuine fit. If no search tool is available, or nothing relevant turns up,
+   just pick a strong evergreen curiosity topic as usual. Keep language
+   simple and age-appropriate; avoid repeating
    the same plot shape episode after episode. Vary the scene *structure*
    itself, not just the topic: don't write every scene as "character A says a
    line, character B replies" — alternate with a scene that's mostly one
@@ -134,11 +145,17 @@ list.
    **Orientation and target length.** `--type` fully controls both,
    automatically — nothing else to set:
    - `short` renders **portrait** (1080x1920) for upload as a YouTube Short.
-     Target **2-5 minutes** — budget roughly 10-25 short lines across 3-8
-     scenes. Note: YouTube's own Shorts auto-detection cutoff is 3 minutes
-     (as of this pipeline's last check) — a portrait video longer than that
-     may upload fine but not actually get surfaced as a Short; verify current
-     YouTube policy before relying on the 3-5 minute range.
+     Target **2-5 minutes**, but because YouTube's own Shorts
+     auto-detection cutoff is 3 minutes (as of this pipeline's last check —
+     verify current policy, since a portrait video longer than that may
+     upload fine but not actually get surfaced as a Short at all), aim for
+     the **2-2.5 minute** low end of the range in practice, not the middle
+     or top of it. Budget roughly **25-35** short lines across 7-10 scenes to
+     land there — a prior real measurement on this pipeline's default voice
+     came out to ~4.2 seconds per short line including TTS pacing, so the
+     original "10-25 lines" estimate under-shoots the target; use the actual
+     number below as the better starting guess and the Duration check (see
+     below) as ground truth either way.
    - `landscape` renders **landscape** (1920x1080) for upload as a normal
      YouTube video. Target **7-15 minutes** — budget roughly 45-90 lines
      across 8-16 scenes. Building that many scenes/lines takes a while to
@@ -187,7 +204,16 @@ list.
    emotionally expressive moment) and an expression
    (`happy|curious|surprised`) that matches the hook's tone.
 5. Write the rest of the SEO yourself from the story: a `--description` and
-   comma-separated `--tags`.
+   comma-separated `--tags`. Include a handful of tags that match how someone
+   would actually search for this exact topic (e.g. "how rainbows form",
+   "why is the sky blue"), not just generic channel/genre tags. In the
+   description, put 3-5 accurate hashtags (the topic + niche + `#Shorts` for
+   a Short) on their own line — the first few become clickable above the
+   title in the feed. Keep every tag and hashtag genuinely about this
+   episode's content: off-topic trending tags get ignored or flagged by
+   YouTube, and tags/hashtags only ever support discovery — real watch time
+   and retention (the hook, the pacing, the story itself) is what actually
+   decides whether a Short gets pushed to more feeds, not metadata.
 6. **Run the whole rest of the pipeline in one command:**
    ```
    npx tsx src/cli/index.ts publish \
