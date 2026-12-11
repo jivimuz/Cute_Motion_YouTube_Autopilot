@@ -70,17 +70,26 @@ const CHARACTER_GAP = 90;
 // intensity against a 4s reference shot (shorter = punchier, longer = a
 // gentler drift so it doesn't look like it's still crawling 10s in), and
 // emphasize bumps it further for a scene that lands on a "surprised" beat.
+// How much less the background moves than the character layer for the
+// same camera push/pan - the single cheapest, highest-impact depth cue
+// available without real 3D geometry: a background that visibly lags
+// behind a foreground that moves at full amplitude reads as "there's real
+// space between them" (parallax), instead of the whole scene sliding
+// around as one flat, glued-together plane.
+const BG_PARALLAX = 0.45;
+
 function cameraTransform(
   movement: string | undefined,
   progress: number,
   durationMs: number,
   emphasize: boolean,
-  vSeed: number
+  vSeed: number,
+  parallax = 1
 ): string {
   const m = (movement ?? "").toLowerCase();
   const opts = { easing: CAMERA_EASE, extrapolateRight: "clamp" as const };
   const durationFactor = Math.max(0.6, Math.min(1.4, 4000 / Math.max(1, durationMs)));
-  const intensity = durationFactor * (emphasize ? 1.15 : 1);
+  const intensity = durationFactor * (emphasize ? 1.15 : 1) * parallax;
   // A shot is never perfectly frozen: even a "none" move gets an
   // almost-imperceptible continuous drift instead of a dead static frame.
   const drift = interpolate(progress, [0, 1], [1, 1 + 0.018 * intensity], opts);
@@ -222,8 +231,16 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters, continuingSpeak
 
   return (
     <AbsoluteFill style={{ overflow: "hidden", opacity: cutFade, filter: "contrast(1.08) saturate(1.14)" }}>
+      {/* Background and characters get their own camera transforms, the
+          background's dampened by BG_PARALLAX - the same push/pan then
+          moves the two layers at different speeds (true parallax) instead
+          of sliding the whole flat composite as one glued-together plane,
+          which is the single biggest "this has real depth" cue available
+          without actual 3D geometry. */}
       <AbsoluteFill
-        style={{ transform: cameraTransform(scene.cameraMovement, cameraProgress, sceneDurationMs, sceneHasEmphasis, vSeed) }}
+        style={{
+          transform: cameraTransform(scene.cameraMovement, cameraProgress, sceneDurationMs, sceneHasEmphasis, vSeed, BG_PARALLAX),
+        }}
       >
         <div
           style={{
@@ -242,58 +259,65 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters, continuingSpeak
             showRainbow={showRainbow}
           />
         </div>
+      </AbsoluteFill>
 
-        <AbsoluteFill style={{ justifyContent: "center", alignItems: "flex-end", flexDirection: "row" }}>
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "row",
-              alignItems: "flex-end",
-              gap: CHARACTER_GAP,
-              paddingBottom: characterPaddingBottom,
-              transform: `scale(${charRowScale})`,
-              transformOrigin: "center bottom",
-            }}
-          >
-            {speakerNames.length === 0 &&
-              Object.keys(characters)
-                .slice(0, 1)
-                .map((name) => (
-                  <Character
-                    key={name}
-                    primary={characters[name].primary}
-                    secondary={characters[name].secondary}
-                    shape={characters[name].shape}
-                    expression="neutral"
-                    isSpeaking={false}
-                    seed={seedFromName(name)}
-                  />
-                ))}
-            {speakerNames.map((name, idx) => {
-              const isActiveSpeaker = activeSpeaker?.speaker === name;
-              // "together" is a shared beat for everyone on stage; "point"/
-              // "jump" are a single moment for whoever is talking right now.
-              const characterInteraction =
-                scene.interaction === "together" ? "together" : isActiveSpeaker ? scene.interaction : undefined;
-              return (
+      <AbsoluteFill
+        style={{
+          transform: cameraTransform(scene.cameraMovement, cameraProgress, sceneDurationMs, sceneHasEmphasis, vSeed),
+          justifyContent: "center",
+          alignItems: "flex-end",
+          flexDirection: "row",
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "row",
+            alignItems: "flex-end",
+            gap: CHARACTER_GAP,
+            paddingBottom: characterPaddingBottom,
+            transform: `scale(${charRowScale})`,
+            transformOrigin: "center bottom",
+          }}
+        >
+          {speakerNames.length === 0 &&
+            Object.keys(characters)
+              .slice(0, 1)
+              .map((name) => (
                 <Character
                   key={name}
                   primary={characters[name].primary}
                   secondary={characters[name].secondary}
                   shape={characters[name].shape}
-                  expression={isActiveSpeaker ? (activeSpeaker.expression as Expression) ?? "happy" : "neutral"}
-                  isSpeaking={isActiveSpeaker}
-                  flip={idx % 2 === 1}
-                  entranceDelay={idx * 5}
+                  expression="neutral"
+                  isSpeaking={false}
                   seed={seedFromName(name)}
-                  isContinuing={continuingSpeakers?.has(name) ?? false}
-                  isListening={!!activeSpeaker && !isActiveSpeaker}
-                  interaction={characterInteraction}
                 />
-              );
-            })}
-          </div>
-        </AbsoluteFill>
+              ))}
+          {speakerNames.map((name, idx) => {
+            const isActiveSpeaker = activeSpeaker?.speaker === name;
+            // "together" is a shared beat for everyone on stage; "point"/
+            // "jump" are a single moment for whoever is talking right now.
+            const characterInteraction =
+              scene.interaction === "together" ? "together" : isActiveSpeaker ? scene.interaction : undefined;
+            return (
+              <Character
+                key={name}
+                primary={characters[name].primary}
+                secondary={characters[name].secondary}
+                shape={characters[name].shape}
+                expression={isActiveSpeaker ? (activeSpeaker.expression as Expression) ?? "happy" : "neutral"}
+                isSpeaking={isActiveSpeaker}
+                flip={idx % 2 === 1}
+                entranceDelay={idx * 5}
+                seed={seedFromName(name)}
+                isContinuing={continuingSpeakers?.has(name) ?? false}
+                isListening={!!activeSpeaker && !isActiveSpeaker}
+                interaction={characterInteraction}
+              />
+            );
+          })}
+        </div>
       </AbsoluteFill>
 
       {letterboxHeight > 0 && (
