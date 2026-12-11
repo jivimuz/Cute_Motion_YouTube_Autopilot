@@ -29,6 +29,25 @@ function seedFromName(name: string): number {
 
 const CAMERA_EASE = Easing.bezier(0.33, 0, 0.2, 1);
 
+// A deterministic 0..1 pseudo-random value per integer, no Math.random -
+// used to give each scene a slightly different camera drift direction so
+// a run of "zoom in" shots back to back doesn't all push dead-center in
+// the same line.
+function seedFromNumber(n: number): number {
+  const x = Math.sin(n * 12.9898) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+// A climactic beat (a "surprised" emphasis, or a "together" celebration)
+// gets a camera that leans in fast and then holds near the end of its
+// move instead of still visibly travelling right up to the cut - the
+// nearest a static zoom/pan can get to a cinematic push-and-linger without
+// touching the voiceover-synced scene timing.
+function holdProgress(p: number): number {
+  if (p < 0.55) return (p / 0.55) * 0.92;
+  return 0.92 + ((p - 0.55) / 0.45) * 0.08;
+}
+
 // The background artwork is hand-authored against this fixed 1920x1080
 // coordinate system (Background.tsx). Rather than redrawing all of it per
 // orientation, a short's portrait 1080x1920 canvas gets this same artwork
@@ -51,7 +70,13 @@ const CHARACTER_GAP = 90;
 // intensity against a 4s reference shot (shorter = punchier, longer = a
 // gentler drift so it doesn't look like it's still crawling 10s in), and
 // emphasize bumps it further for a scene that lands on a "surprised" beat.
-function cameraTransform(movement: string | undefined, progress: number, durationMs: number, emphasize: boolean): string {
+function cameraTransform(
+  movement: string | undefined,
+  progress: number,
+  durationMs: number,
+  emphasize: boolean,
+  vSeed: number
+): string {
   const m = (movement ?? "").toLowerCase();
   const opts = { easing: CAMERA_EASE, extrapolateRight: "clamp" as const };
   const durationFactor = Math.max(0.6, Math.min(1.4, 4000 / Math.max(1, durationMs)));
@@ -59,22 +84,26 @@ function cameraTransform(movement: string | undefined, progress: number, duratio
   // A shot is never perfectly frozen: even a "none" move gets an
   // almost-imperceptible continuous drift instead of a dead static frame.
   const drift = interpolate(progress, [0, 1], [1, 1 + 0.018 * intensity], opts);
+  // A small per-scene vertical component (direction/size fixed by vSeed, not
+  // random each render) so a straight zoom reads as a slightly diagonal
+  // push rather than a perfectly centered, mechanical one every time.
+  const vShift = interpolate(progress, [0, 1], [0, (vSeed - 0.5) * 22 * intensity], opts);
 
   if (m.includes("zoom in")) {
-    return `scale(${interpolate(progress, [0, 1], [1, 1 + 0.16 * intensity], opts)})`;
+    return `translateY(${vShift}px) scale(${interpolate(progress, [0, 1], [1, 1 + 0.16 * intensity], opts)})`;
   }
   if (m.includes("zoom out")) {
-    return `scale(${interpolate(progress, [0, 1], [1 + 0.16 * intensity, 1], opts)})`;
+    return `translateY(${vShift}px) scale(${interpolate(progress, [0, 1], [1 + 0.16 * intensity, 1], opts)})`;
   }
   if (m.includes("pan right")) {
     const x = interpolate(progress, [0, 1], [-28 * intensity, 28 * intensity], opts);
-    return `translateX(${x}px) scale(${drift})`;
+    return `translate(${x}px, ${vShift}px) scale(${drift})`;
   }
   if (m.includes("pan left")) {
     const x = interpolate(progress, [0, 1], [28 * intensity, -28 * intensity], opts);
-    return `translateX(${x}px) scale(${drift})`;
+    return `translate(${x}px, ${vShift}px) scale(${drift})`;
   }
-  return `scale(${drift})`;
+  return `translateY(${vShift}px) scale(${drift})`;
 }
 
 export const Scene: React.FC<SceneProps> = ({ scene, characters, continuingSpeakers }) => {
@@ -173,9 +202,29 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters, continuingSpeak
   // concept-card treatment for this one kind only.
   const showRainbow = concept === "rainbow";
 
+  // A climactic beat (an emphasized line, or the whole crew's "together"
+  // celebration) gets the push-and-hold camera treatment instead of the
+  // normal steady drift. (A depth-of-field blur on just the background
+  // layer was tried here too, but a controlled render comparison showed
+  // it visibly softening the characters as well, despite being a sibling
+  // layer with no CSS relationship to them - this renderer's compositing
+  // doesn't isolate a large filtered layer cleanly, so it was dropped
+  // rather than ship a quality regression for a subtle effect.)
+  const isClimax = sceneHasEmphasis || scene.interaction === "together";
+  const cameraProgress = isClimax ? holdProgress(progress) : progress;
+  const vSeed = seedFromNumber(scene.sceneNumber);
+  // Landscape only: thin top/bottom bars for a widescreen cinematic frame.
+  // Shorts stay full-bleed - a portrait Short has no spare vertical room to
+  // give up for a look that reads as "widescreen" anyway. Painted behind
+  // the label/caption/concept layers below, never in front, so nothing a
+  // viewer needs to read is ever covered by them.
+  const letterboxHeight = !isPortrait ? height * 0.06 : 0;
+
   return (
-    <AbsoluteFill style={{ overflow: "hidden", opacity: cutFade }}>
-      <AbsoluteFill style={{ transform: cameraTransform(scene.cameraMovement, progress, sceneDurationMs, sceneHasEmphasis) }}>
+    <AbsoluteFill style={{ overflow: "hidden", opacity: cutFade, filter: "contrast(1.08) saturate(1.14)" }}>
+      <AbsoluteFill
+        style={{ transform: cameraTransform(scene.cameraMovement, cameraProgress, sceneDurationMs, sceneHasEmphasis, vSeed) }}
+      >
         <div
           style={{
             position: "absolute",
@@ -246,6 +295,31 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters, continuingSpeak
           </div>
         </AbsoluteFill>
       </AbsoluteFill>
+
+      {letterboxHeight > 0 && (
+        <>
+          <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: letterboxHeight, background: "#000" }} />
+          <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, height: letterboxHeight, background: "#000" }} />
+        </>
+      )}
+
+      {/* A soft vignette plus a faint, per-scene film-grain texture - both
+          sit above the scene art but below every readable UI layer
+          (label/caption/concept card) so neither ever softens text. */}
+      <AbsoluteFill
+        style={{
+          background: "radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,0.4) 100%)",
+          pointerEvents: "none",
+        }}
+      />
+      <svg style={{ position: "absolute", width: 0, height: 0 }}>
+        <filter id={`grain-${scene.sceneNumber}`}>
+          <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves={2} seed={scene.sceneNumber} stitchTiles="stitch" />
+        </filter>
+      </svg>
+      <AbsoluteFill
+        style={{ filter: `url(#grain-${scene.sceneNumber})`, opacity: 0.045, mixBlendMode: "overlay", pointerEvents: "none" }}
+      />
 
       {scene.environment && (
         <div
