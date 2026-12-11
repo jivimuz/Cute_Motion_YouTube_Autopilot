@@ -29,6 +29,16 @@ export interface CharacterProps {
    * expression to always land fully "open", not a half-blinked or
    * half-closed-mouth frame a sine wave happened to be at. */
   thumbnailBoost?: boolean;
+  /** True when this character is on screen during dialogue but is not the
+   * one currently speaking - gives a subtle lean/tilt toward the
+   * conversation instead of swaying in its own little bubble, so a
+   * two-character scene reads as an actual back-and-forth exchange rather
+   * than two independent floating heads. */
+  isListening?: boolean;
+  /** An explicit physical-interaction beat for this scene (see
+   * ScriptScene.interaction) - overrides the normal expression-driven
+   * pose for as long as it applies. */
+  interaction?: "point" | "together" | "jump";
 }
 
 // A fresh arrival pops up from a noticeably smaller/lower/faded state. A
@@ -75,6 +85,8 @@ export const Character: React.FC<CharacterProps> = ({
   seed = 0,
   isContinuing = false,
   thumbnailBoost = false,
+  isListening = false,
+  interaction,
 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -98,6 +110,15 @@ export const Character: React.FC<CharacterProps> = ({
   // nothing on screen ever reads as a frozen, lifeless frame.
   const breathe = 1 + 0.018 * Math.sin(frame / 42 + seed * 1.7);
 
+  // An excited hop for the "jump" interaction beat, on top of everything
+  // else - a quick, repeated upward bounce rather than the gentle idle bob.
+  const jumpBounce = interaction === "jump" ? 16 * Math.abs(Math.sin(frame / 7)) : 0;
+
+  // A character who is on stage but not speaking leans/tilts gently toward
+  // the conversation instead of idling in its own bubble - a cheap, always-
+  // on cue that two characters are actually listening to each other.
+  const listenLean = isListening ? 4 * Math.sin(frame / 18 + seed) : 0;
+
   // Smooth sine (no abs()) - abs(sin) has a velocity-reversal cusp every
   // half-cycle that reads as a twitch; a plain sine stays natural.
   const mouthOpen = thumbnailBoost ? 0.62 : isSpeaking ? 0.3 + 0.32 * (0.5 + 0.5 * Math.sin(frame / 2.4 + seed)) : 0.07;
@@ -119,6 +140,23 @@ export const Character: React.FC<CharacterProps> = ({
   const armAngle = (side: "left" | "right"): number => {
     const sign = side === "left" ? 1 : -1;
     const phase = side === "left" ? 0 : Math.PI;
+    // An explicit interaction beat (a director's cue for this exact moment)
+    // takes priority over everything else, including expression.
+    if (interaction === "together") {
+      // Every on-screen character throws both arms overhead in the same
+      // shared phase (no per-character seed offset) so it reads as one
+      // synced victory cheer - a clearly different silhouette from
+      // "surprised"'s more horizontal fling, not several characters
+      // independently waving.
+      return sign * (135 + 10 * Math.sin(frame / 8));
+    }
+    if (interaction === "point") {
+      // Both arms are owned by this pose (not left to fall through to an
+      // expression-driven fling) so a single raised, pointing arm always
+      // reads clearly against a calm resting one, whatever expression is
+      // also set on the line.
+      return side === "right" ? sign * 125 : sign * (16 + 7 * Math.sin(frame / 20 + phase + seed));
+    }
     // Expressive fixed poses take priority over the generic talking gesture,
     // so a curious/surprised/happy line still reads as that expression on
     // screen (and in thumbnails, which always render with isSpeaking=true).
@@ -191,7 +229,7 @@ export const Character: React.FC<CharacterProps> = ({
       viewBox="-30 -20 260 240"
       style={{
         opacity: entranceOpacity,
-        transform: `translateY(${bobY}px) scale(${entranceScale * breathe}) scaleX(${flip ? -1 : 1})`,
+        transform: `translateY(${bobY - jumpBounce}px) scale(${entranceScale * breathe}) scaleX(${flip ? -1 : 1}) rotate(${listenLean}deg)`,
         overflow: "visible",
       }}
     >

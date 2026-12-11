@@ -220,20 +220,29 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters, continuingSpeak
                     seed={seedFromName(name)}
                   />
                 ))}
-            {speakerNames.map((name, idx) => (
-              <Character
-                key={name}
-                primary={characters[name].primary}
-                secondary={characters[name].secondary}
-                shape={characters[name].shape}
-                expression={activeSpeaker?.speaker === name ? (activeSpeaker.expression as Expression) ?? "happy" : "neutral"}
-                isSpeaking={activeSpeaker?.speaker === name}
-                flip={idx % 2 === 1}
-                entranceDelay={idx * 5}
-                seed={seedFromName(name)}
-                isContinuing={continuingSpeakers?.has(name) ?? false}
-              />
-            ))}
+            {speakerNames.map((name, idx) => {
+              const isActiveSpeaker = activeSpeaker?.speaker === name;
+              // "together" is a shared beat for everyone on stage; "point"/
+              // "jump" are a single moment for whoever is talking right now.
+              const characterInteraction =
+                scene.interaction === "together" ? "together" : isActiveSpeaker ? scene.interaction : undefined;
+              return (
+                <Character
+                  key={name}
+                  primary={characters[name].primary}
+                  secondary={characters[name].secondary}
+                  shape={characters[name].shape}
+                  expression={isActiveSpeaker ? (activeSpeaker.expression as Expression) ?? "happy" : "neutral"}
+                  isSpeaking={isActiveSpeaker}
+                  flip={idx % 2 === 1}
+                  entranceDelay={idx * 5}
+                  seed={seedFromName(name)}
+                  isContinuing={continuingSpeakers?.has(name) ?? false}
+                  isListening={!!activeSpeaker && !isActiveSpeaker}
+                  interaction={characterInteraction}
+                />
+              );
+            })}
           </div>
         </AbsoluteFill>
       </AbsoluteFill>
