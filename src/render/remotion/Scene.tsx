@@ -70,9 +70,25 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
   const isPortrait = height > width;
-  const stageScale = Math.max(width / STAGE_WIDTH, height / STAGE_HEIGHT);
+  const baseStageScale = Math.max(width / STAGE_WIDTH, height / STAGE_HEIGHT);
+  // Portrait's zero-vertical-crop cover fit shows the *entire* original
+  // 1920x1080 art - sky all the way down to the ground - stretched to fill
+  // a much taller frame, so the sky reads as a vast empty expanse above a
+  // thin ground strip, with the (now vertically centered) character
+  // floating in the middle of it. A bit of extra zoom, re-centered on the
+  // art's ground/horizon band instead of its true geometric middle, crops
+  // some of that empty sky off the top so the character reads as standing
+  // in front of the scene instead of floating above it. Landscape is
+  // unaffected (its baseStageScale is already an exact, uncropped 1:1 fit).
+  const PORTRAIT_ZOOM = 1.6;
+  const PORTRAIT_FOCUS_Y = 720;
+  const stageScale = isPortrait ? baseStageScale * PORTRAIT_ZOOM : baseStageScale;
   const stageLeft = (width - STAGE_WIDTH * stageScale) / 2;
-  const stageTop = (height - STAGE_HEIGHT * stageScale) / 2;
+  const centeredStageTop = (height - STAGE_HEIGHT * stageScale) / 2;
+  const focusedStageTop = height / 2 - PORTRAIT_FOCUS_Y * stageScale;
+  const stageTop = isPortrait
+    ? Math.min(0, Math.max(height - STAGE_HEIGHT * stageScale, focusedStageTop))
+    : centeredStageTop;
   const relativeMs = (frame / fps) * 1000;
   const absoluteMs = scene.startMs + relativeMs;
   const sceneDurationMs = Math.max(1, scene.endMs - scene.startMs);
