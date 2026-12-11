@@ -7,6 +7,9 @@ import type { Timeline } from "../../tts/voiceover.js";
 export type EpisodeProps = {
   timeline: Timeline;
   characters: Record<string, CharacterVisual>;
+  // "short" picks a portrait 1080x1920 canvas (see Root.tsx's
+  // calculateMetadata); omitted/"landscape" keeps the normal 1920x1080 one.
+  contentType?: "landscape" | "short";
 } & Record<string, unknown>;
 
 export const Episode: React.FC<EpisodeProps> = ({ timeline, characters }) => {

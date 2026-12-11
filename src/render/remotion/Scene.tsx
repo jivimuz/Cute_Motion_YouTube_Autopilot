@@ -26,6 +26,22 @@ function seedFromName(name: string): number {
 
 const CAMERA_EASE = Easing.bezier(0.33, 0, 0.2, 1);
 
+// The background artwork is hand-authored against this fixed 1920x1080
+// coordinate system (Background.tsx). Rather than redrawing all of it per
+// orientation, a short's portrait 1080x1920 canvas gets this same artwork
+// scaled up and center-cropped to cover the frame (the standard way to
+// reframe 16:9 footage as 9:16) - for the landscape canvas this scale is
+// exactly 1 with zero crop, so it's pixel-identical to the
+// pre-portrait-support behavior. Characters are deliberately NOT part of
+// this cropped background layer (see charRowScale below) - cropping a
+// wide character row the same way would cut characters off at the edges
+// of a narrow portrait frame instead of just losing some decorative
+// scenery, which is an acceptable crop but character mutilation is not.
+const STAGE_WIDTH = 1920;
+const STAGE_HEIGHT = 1080;
+const CHARACTER_WIDTH = 380;
+const CHARACTER_GAP = 90;
+
 function cameraTransform(movement: string | undefined, progress: number): string {
   const m = (movement ?? "").toLowerCase();
   const opts = { easing: CAMERA_EASE, extrapolateRight: "clamp" as const };
@@ -52,7 +68,10 @@ function cameraTransform(movement: string | undefined, progress: number): string
 
 export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
   const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { fps, width, height } = useVideoConfig();
+  const stageScale = Math.max(width / STAGE_WIDTH, height / STAGE_HEIGHT);
+  const stageLeft = (width - STAGE_WIDTH * stageScale) / 2;
+  const stageTop = (height - STAGE_HEIGHT * stageScale) / 2;
   const relativeMs = (frame / fps) * 1000;
   const absoluteMs = scene.startMs + relativeMs;
   const sceneDurationMs = Math.max(1, scene.endMs - scene.startMs);
@@ -102,6 +121,14 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
       : interpolate(frame, [0, 10], [0, 1], { extrapolateRight: "clamp" });
   const labelSlide = spring({ frame, fps, config: { damping: 16, mass: 0.6 }, durationInFrames: Math.round(fps * 0.4) });
 
+  // Shrink the character row just enough to fit the real canvas width when
+  // it's narrower than the row's native size (portrait, or an ensemble
+  // scene with several speakers) - never grows past 1, so landscape with
+  // its usual 1-2 speakers is completely unaffected (scale stays 1).
+  const activeCharCount = Math.max(1, speakerNames.length || 1);
+  const charRowNativeWidth = activeCharCount * CHARACTER_WIDTH + (activeCharCount - 1) * CHARACTER_GAP;
+  const charRowScale = Math.min(1, (width * 0.92) / charRowNativeWidth);
+
   const conceptText = `${scene.environment ?? ""} ${scene.background ?? ""} ${scene.lines.map((l) => l.text).join(" ")}`;
   const concept = pickConcept(conceptText);
   // A rainbow is a landscape feature, not a diagram - it's baked straight
@@ -112,41 +139,64 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
   return (
     <AbsoluteFill style={{ overflow: "hidden", opacity: cutFade }}>
       <AbsoluteFill style={{ transform: cameraTransform(scene.cameraMovement, progress) }}>
-        <SceneBackground
-          environment={scene.environment}
-          background={scene.background}
-          lighting={scene.lighting}
-          skyStops={skyStops}
-          showRainbow={showRainbow}
-        />
-        <AbsoluteFill style={{ justifyContent: "center", alignItems: "flex-end", flexDirection: "row", gap: 90, paddingBottom: 150 }}>
-          {speakerNames.length === 0 &&
-            Object.keys(characters)
-              .slice(0, 1)
-              .map((name) => (
-                <Character
-                  key={name}
-                  primary={characters[name].primary}
-                  secondary={characters[name].secondary}
-                  shape={characters[name].shape}
-                  expression="neutral"
-                  isSpeaking={false}
-                  seed={seedFromName(name)}
-                />
-              ))}
-          {speakerNames.map((name, idx) => (
-            <Character
-              key={name}
-              primary={characters[name].primary}
-              secondary={characters[name].secondary}
-              shape={characters[name].shape}
-              expression={activeSpeaker?.speaker === name ? (activeSpeaker.expression as Expression) ?? "happy" : "neutral"}
-              isSpeaking={activeSpeaker?.speaker === name}
-              flip={idx % 2 === 1}
-              entranceDelay={idx * 5}
-              seed={seedFromName(name)}
-            />
-          ))}
+        <div
+          style={{
+            position: "absolute",
+            width: STAGE_WIDTH,
+            height: STAGE_HEIGHT,
+            transform: `translate(${stageLeft}px, ${stageTop}px) scale(${stageScale})`,
+            transformOrigin: "0 0",
+          }}
+        >
+          <SceneBackground
+            environment={scene.environment}
+            background={scene.background}
+            lighting={scene.lighting}
+            skyStops={skyStops}
+            showRainbow={showRainbow}
+          />
+        </div>
+
+        <AbsoluteFill style={{ justifyContent: "center", alignItems: "flex-end", flexDirection: "row" }}>
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "row",
+              alignItems: "flex-end",
+              gap: CHARACTER_GAP,
+              paddingBottom: 150,
+              transform: `scale(${charRowScale})`,
+              transformOrigin: "center bottom",
+            }}
+          >
+            {speakerNames.length === 0 &&
+              Object.keys(characters)
+                .slice(0, 1)
+                .map((name) => (
+                  <Character
+                    key={name}
+                    primary={characters[name].primary}
+                    secondary={characters[name].secondary}
+                    shape={characters[name].shape}
+                    expression="neutral"
+                    isSpeaking={false}
+                    seed={seedFromName(name)}
+                  />
+                ))}
+            {speakerNames.map((name, idx) => (
+              <Character
+                key={name}
+                primary={characters[name].primary}
+                secondary={characters[name].secondary}
+                shape={characters[name].shape}
+                expression={activeSpeaker?.speaker === name ? (activeSpeaker.expression as Expression) ?? "happy" : "neutral"}
+                isSpeaking={activeSpeaker?.speaker === name}
+                flip={idx % 2 === 1}
+                entranceDelay={idx * 5}
+                seed={seedFromName(name)}
+              />
+            ))}
+          </div>
         </AbsoluteFill>
       </AbsoluteFill>
 
@@ -189,7 +239,7 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
         >
           <div
             style={{
-              maxWidth: 1100,
+              maxWidth: Math.min(1100, width * 0.92),
               padding: "10px 26px",
               borderRadius: 22,
               background: "rgba(22,18,14,0.58)",

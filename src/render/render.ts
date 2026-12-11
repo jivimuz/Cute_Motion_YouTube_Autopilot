@@ -25,10 +25,11 @@ async function getServeUrl(): Promise<string> {
 export async function renderSilentVideo(
   timeline: Timeline,
   characters: Record<string, CharacterVisual>,
-  outFile: string
+  outFile: string,
+  contentType?: "landscape" | "short"
 ): Promise<string> {
   const serveUrl = await getServeUrl();
-  const inputProps = { timeline, characters };
+  const inputProps = { timeline, characters, contentType };
 
   const composition = await selectComposition({
     serveUrl,
@@ -81,10 +82,11 @@ export async function renderThumbnail(
   timeline: Timeline,
   characters: Record<string, CharacterVisual>,
   atMs: number,
-  outFile: string
+  outFile: string,
+  contentType?: "landscape" | "short"
 ): Promise<string> {
   const serveUrl = await getServeUrl();
-  const inputProps = { timeline, characters };
+  const inputProps = { timeline, characters, contentType };
 
   const composition = await selectComposition({
     serveUrl,

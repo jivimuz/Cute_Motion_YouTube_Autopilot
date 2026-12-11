@@ -98,12 +98,28 @@ list.
    }
    ```
    `speaker` must be `"narrator"` or an exact existing `character_name`. Each
-   line becomes one TTS call, so keep lines short and natural. Target length:
-   a **short** needs roughly 6-12 short lines total (fits under 3 minutes
-   incl. ~0.4s gaps); a **landscape** episode (15-25 min) needs a real
-   multi-scene story — budget roughly 90-160 lines across 15-30 scenes.
-   Building that many scenes/lines for a landscape episode takes a while to
-   render; say so.
+   line becomes one TTS call, so keep lines short and natural.
+
+   **Orientation and target length.** `--type` fully controls both,
+   automatically — nothing else to set:
+   - `short` renders **portrait** (1080x1920) for upload as a YouTube Short.
+     Target **2-5 minutes** — budget roughly 10-25 short lines across 3-8
+     scenes. Note: YouTube's own Shorts auto-detection cutoff is 3 minutes
+     (as of this pipeline's last check) — a portrait video longer than that
+     may upload fine but not actually get surfaced as a Short; verify current
+     YouTube policy before relying on the 3-5 minute range.
+   - `landscape` renders **landscape** (1920x1080) for upload as a normal
+     YouTube video. Target **7-15 minutes** — budget roughly 45-90 lines
+     across 8-16 scenes. Building that many scenes/lines takes a while to
+     render; say so.
+
+   Line-count budgets above are a rough predictor only (actual duration
+   depends on line length and TTS pacing) — `produce` prints a **Duration
+   check** right after voice-over generation, comparing the real measured
+   duration against this target window per type, and warns if it's outside
+   it. Read that report; if it warns, trim or expand the script and
+   re-produce rather than shipping something way outside the channel's own
+   format for its type.
 
    **Illustration coverage check.** Both `save-script` and `produce` (and so
    `publish`) print an "Illustration coverage" report right after the script
