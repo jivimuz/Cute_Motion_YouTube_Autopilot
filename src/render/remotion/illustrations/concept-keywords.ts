@@ -7,6 +7,7 @@ export type ConceptKind =
   | "waterCycle"
   | "magnet"
   | "plantGrowth"
+  | "flower"
   | "space"
   | "volcano"
   | "sound"
@@ -33,6 +34,27 @@ export const CONCEPT_KEYWORDS: Record<Exclude<ConceptKind, "none">, string[]> = 
   ],
   magnet: ["magnet", "magnetic", "magnetik"],
   plantGrowth: ["seed", "seeds", "seedling", "benih", "germinate", "germinating", "tumbuhan", "bud", "budding", "kuncup", "berkecambah"],
+  // Distinct from plantGrowth (seed -> seedling) - a flower wilting/reviving
+  // is a different visual story (health going down then up), not growth.
+  flower: [
+    "flower",
+    "flowers",
+    "bunga",
+    "petal",
+    "petals",
+    "kelopak",
+    "wilt",
+    "wilts",
+    "wilted",
+    "wilting",
+    "layu",
+    "bloom",
+    "blooms",
+    "blooming",
+    "mekar",
+    "blossom",
+    "blossoms",
+  ],
   space: ["planet", "galaxy", "galaksi", "luar angkasa", "orbit", "satellite", "satelit", "comet", "komet"],
   volcano: ["volcano", "gunung berapi", "lava", "erupt", "erupts", "erupting", "erupted", "erupsi"],
   sound: ["sound wave", "gelombang suara", "echo", "gema", "getaran suara"],

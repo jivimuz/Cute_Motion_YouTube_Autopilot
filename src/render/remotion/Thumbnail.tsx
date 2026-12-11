@@ -1,8 +1,9 @@
 import React from "react";
-import { AbsoluteFill, useVideoConfig } from "remotion";
+import { AbsoluteFill, useCurrentFrame, useVideoConfig } from "remotion";
 import { Character, type Expression } from "./characters/Character";
 import type { CharacterVisual } from "./Scene";
 import { SceneBackground, pickSkyGradient } from "./Background";
+import { ConceptIllustration, pickConcept } from "./illustrations/Concept";
 
 export type ThumbnailProps = {
   character: CharacterVisual;
@@ -34,7 +35,13 @@ export const Thumbnail: React.FC<ThumbnailProps> = ({
   text,
 }) => {
   const { width, height } = useVideoConfig();
+  const frame = useCurrentFrame();
   const skyStops = pickSkyGradient(lighting);
+  // Same topic/concept detection the video itself uses (see Scene.tsx's
+  // conceptText) - if the title/story is about something this renderer has
+  // a diagram for (a wilting flower, a rainbow, an animal...), the
+  // thumbnail shows it too instead of only the character and caption.
+  const concept = pickConcept(`${environment ?? ""} ${background ?? ""} ${text}`);
 
   // Tuned directly against the two real canvas sizes Root.tsx now hands
   // this composition: 1920x1080 landscape (same resolution as the actual
@@ -51,6 +58,12 @@ export const Thumbnail: React.FC<ThumbnailProps> = ({
   // the character, instead of guessing padding offsets that happened to
   // clear each other for one caption length but collided for another.
   const textZoneHeight = height * (isPortrait ? 0.21 : 0.36);
+  // The concept card sits in the open space between the caption and the
+  // character (there's real room there in both orientations - see the
+  // PR's QC renders) rather than needing its own reserved zone.
+  const conceptSize = Math.min(width, height) * (isPortrait ? 0.42 : 0.3);
+  const conceptTop = textZoneHeight + height * 0.02;
+  const conceptLeft = width * 0.05;
 
   return (
     <AbsoluteFill style={{ overflow: "hidden" }}>
@@ -82,6 +95,22 @@ export const Thumbnail: React.FC<ThumbnailProps> = ({
           background: "radial-gradient(ellipse at 50% 62%, rgba(0,0,0,0) 42%, rgba(0,0,0,0.4) 100%)",
         }}
       />
+
+      {concept !== "none" && (
+        <ConceptIllustration
+          kind={concept}
+          frame={frame}
+          progress={0.5}
+          style={{
+            top: conceptTop,
+            left: conceptLeft,
+            right: "auto",
+            width: conceptSize,
+            height: conceptSize,
+            transform: "none",
+          }}
+        />
+      )}
 
       <div
         style={{
