@@ -1,5 +1,5 @@
 import React from "react";
-import { AbsoluteFill } from "remotion";
+import { AbsoluteFill, useVideoConfig } from "remotion";
 import { Character, type Expression } from "./characters/Character";
 import type { CharacterVisual } from "./Scene";
 import { SceneBackground, pickSkyGradient } from "./Background";
@@ -11,13 +11,19 @@ export type ThumbnailProps = {
   background?: string;
   lighting?: string;
   text: string;
+  /** Picks the real composition size in Root.tsx (1080x1920 for a Short's
+   * thumbnail, matching its own portrait video, vs. 1920x1080 landscape). */
+  contentType?: "landscape" | "short";
 } & Record<string, unknown>;
 
 /**
- * A dedicated, CTR-oriented thumbnail: a zoomed, exaggerated-expression
- * character over a darkened/vignetted version of the scene's own
- * background, with bold outlined caption text - distinct from the plain
- * mid-scene screenshot `renderThumbnail` produces as a fallback.
+ * A dedicated, CTR-oriented thumbnail: a glowing, larger-than-life
+ * exaggerated-expression character bursting off a darkened/vignetted scene
+ * background, with bold sticker-style caption text - distinct from the
+ * plain mid-scene screenshot `renderThumbnail` produces as a fallback.
+ * Reads its own real width/height from `useVideoConfig` (set by Root.tsx's
+ * `calculateMetadata` off `contentType`) so the same component lays out
+ * correctly for both the landscape and the portrait/Short canvas.
  */
 export const Thumbnail: React.FC<ThumbnailProps> = ({
   character,
@@ -27,22 +33,76 @@ export const Thumbnail: React.FC<ThumbnailProps> = ({
   lighting,
   text,
 }) => {
+  const { width, height } = useVideoConfig();
   const skyStops = pickSkyGradient(lighting);
+
+  // Tuned directly against the two real canvas sizes Root.tsx now hands
+  // this composition: 1920x1080 landscape (same resolution as the actual
+  // video) and 1080x1920 portrait for a Short - not one shared/scaled
+  // formula, since a Short's extra vertical headroom lets the character
+  // go noticeably bigger relative to its own canvas, not just a scaled-
+  // down landscape layout.
+  const isPortrait = height > width;
+  const fontSize = isPortrait ? 88 : 110;
+  const charScale = isPortrait ? 2.6 : 1.9;
+  const burstSize = isPortrait ? 1700 : 2040;
+  // The text and character never share vertical space - a reserved top
+  // zone for the (possibly 2-line) caption and a separate bottom zone for
+  // the character, instead of guessing padding offsets that happened to
+  // clear each other for one caption length but collided for another.
+  const textZoneHeight = height * (isPortrait ? 0.21 : 0.36);
 
   return (
     <AbsoluteFill style={{ overflow: "hidden" }}>
       <div style={{ position: "absolute", inset: -40, filter: "saturate(1.15)" }}>
         <SceneBackground environment={environment} background={background} lighting={lighting} skyStops={skyStops} />
       </div>
+
+      {/* comic-style sunburst radiating from behind the character - gives
+          the subject energy/pop instead of sitting flat on the scenery */}
+      <div
+        style={{
+          position: "absolute",
+          left: "50%",
+          bottom: 0,
+          width: burstSize,
+          height: burstSize,
+          transform: "translate(-50%, 30%)",
+          background:
+            "repeating-conic-gradient(from 0deg, rgba(255,255,255,0.24) 0deg 8deg, rgba(255,255,255,0) 8deg 16deg)",
+          WebkitMaskImage: "radial-gradient(circle, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.5) 55%, rgba(0,0,0,0) 82%)",
+          maskImage: "radial-gradient(circle, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.5) 55%, rgba(0,0,0,0) 82%)",
+          borderRadius: "50%",
+        }}
+      />
+
       {/* vignette so bright backgrounds don't fight the text/character for attention */}
       <AbsoluteFill
         style={{
-          background:
-            "radial-gradient(ellipse at 50% 60%, rgba(0,0,0,0) 45%, rgba(0,0,0,0.32) 100%)",
+          background: "radial-gradient(ellipse at 50% 62%, rgba(0,0,0,0) 42%, rgba(0,0,0,0.4) 100%)",
         }}
       />
-      <AbsoluteFill style={{ justifyContent: "flex-end", alignItems: "center", paddingBottom: 30 }}>
-        <div style={{ transform: "scale(1.9)", transformOrigin: "center bottom" }}>
+
+      <div
+        style={{
+          position: "absolute",
+          top: textZoneHeight,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          display: "flex",
+          alignItems: "flex-end",
+          justifyContent: "center",
+          paddingBottom: height * 0.03,
+        }}
+      >
+        <div
+          style={{
+            transform: `scale(${charScale}) rotate(-3deg)`,
+            transformOrigin: "center bottom",
+            filter: "drop-shadow(0 0 32px rgba(255,255,255,0.5))",
+          }}
+        >
           <Character
             primary={character.primary}
             secondary={character.secondary}
@@ -51,27 +111,45 @@ export const Thumbnail: React.FC<ThumbnailProps> = ({
             isSpeaking
           />
         </div>
-      </AbsoluteFill>
+      </div>
+
       <div
         style={{
           position: "absolute",
-          top: 44,
+          top: 0,
           left: 0,
           right: 0,
-          textAlign: "center",
-          fontFamily: "sans-serif",
-          fontWeight: 900,
-          fontSize: 104,
-          lineHeight: 1.05,
-          color: "#FFF233",
-          WebkitTextStroke: "11px #1a1a1a",
-          paintOrder: "stroke" as const,
-          textTransform: "uppercase",
-          padding: "0 50px",
-          letterSpacing: -1,
+          height: textZoneHeight,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          padding: `0 ${width * 0.05}px`,
+          transform: "rotate(-2.5deg)",
         }}
       >
-        {text}
+        {/* box-decoration-break:clone draws a separate rounded "sticker"
+            pill behind each wrapped line automatically - no manual line
+            splitting needed for a 1-3 word caption that might wrap. */}
+        <span
+          style={{
+            display: "inline",
+            WebkitBoxDecorationBreak: "clone",
+            boxDecorationBreak: "clone",
+            background: "#FFD60A",
+            color: "#17120B",
+            fontFamily: "sans-serif",
+            fontWeight: 900,
+            fontSize,
+            lineHeight: 1.3,
+            textTransform: "uppercase",
+            letterSpacing: -1,
+            padding: `${fontSize * 0.08}px ${fontSize * 0.26}px`,
+            borderRadius: fontSize * 0.22,
+            boxShadow: `0 ${Math.round(fontSize * 0.11)}px 0 rgba(0,0,0,0.4)`,
+          }}
+        >
+          {text}
+        </span>
       </div>
     </AbsoluteFill>
   );

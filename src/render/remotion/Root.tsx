@@ -33,6 +33,7 @@ const thumbnailSchema = z.object({
   background: z.any(),
   lighting: z.any(),
   text: z.any(),
+  contentType: z.any(),
 });
 
 const defaultProps: EpisodeProps = {
@@ -67,15 +68,20 @@ export const RemotionRoot: React.FC = () => {
           return { durationInFrames, fps: FPS, ...dimensionsFor(props.contentType) };
         }}
       />
+      {/* durationInFrames is 45 (not 1) even though only one still frame is
+          ever captured: the character's entrance spring reads 0 opacity at
+          frame 0, so `renderViralThumbnail` captures a later, settled frame
+          instead - the composition needs those frames to exist to pick one. */}
       <Composition<typeof thumbnailSchema, ThumbnailProps>
         id="Thumbnail"
         component={Thumbnail}
         width={1280}
         height={720}
         fps={FPS}
-        durationInFrames={1}
+        durationInFrames={45}
         schema={thumbnailSchema}
         defaultProps={thumbnailDefaultProps}
+        calculateMetadata={({ props }) => dimensionsFor(props.contentType)}
       />
     </>
   );

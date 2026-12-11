@@ -289,7 +289,8 @@ async function runProduce(contentId: string, opts: ProduceOptions) {
         lighting: firstScene?.lighting,
         text: opts.thumbnailText,
       },
-      thumbnail
+      thumbnail,
+      content.content_type
     );
     console.log(`  viral thumbnail (featuring ${charName}): ${thumbnail}`);
   } else {
@@ -372,7 +373,8 @@ program
         lighting: firstScene?.lighting,
         text: opts.text,
       },
-      outFile
+      outFile,
+      content.content_type
     );
     console.log(JSON.stringify({ thumbnail: outFile, character: charName }, null, 2));
     closeDb();

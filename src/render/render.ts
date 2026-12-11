@@ -53,21 +53,29 @@ export async function renderSilentVideo(
  * exaggerated-expression character, darkened scenery) - the "viral
  * thumbnail" generator. Prefer this over `renderThumbnail` below.
  */
-export async function renderViralThumbnail(props: ThumbnailProps, outFile: string): Promise<string> {
+export async function renderViralThumbnail(
+  props: ThumbnailProps,
+  outFile: string,
+  contentType?: "landscape" | "short"
+): Promise<string> {
   const serveUrl = await getServeUrl();
+  const inputProps = { ...props, contentType };
 
   const composition = await selectComposition({
     serveUrl,
     id: "Thumbnail",
-    inputProps: props,
+    inputProps,
   });
 
+  // Frame 0 is mid-entrance-spring (the character pops in starting from 0
+  // opacity/scale) - capture a frame once that settles instead of an empty
+  // frame.
   await renderStill({
     serveUrl,
     composition,
     output: outFile,
-    inputProps: props,
-    frame: 0,
+    inputProps,
+    frame: Math.round(composition.fps * 0.8),
   });
 
   return outFile;
