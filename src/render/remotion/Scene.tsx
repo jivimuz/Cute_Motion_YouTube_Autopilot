@@ -89,6 +89,13 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
   const stageTop = isPortrait
     ? Math.min(0, Math.max(height - STAGE_HEIGHT * stageScale, focusedStageTop))
     : centeredStageTop;
+  // Where the background's grass/ground band actually lands on screen, given
+  // the stage transform above - the character's feet must be pinned to this
+  // exact pixel, not just "centered in the frame", or it reads as floating
+  // whenever the background's own zoom/focus puts the ground somewhere else.
+  const GROUND_STAGE_Y = 900;
+  const groundScreenY = stageTop + GROUND_STAGE_Y * stageScale;
+  const characterPaddingBottom = Math.max(0, height - groundScreenY);
   const relativeMs = (frame / fps) * 1000;
   const absoluteMs = scene.startMs + relativeMs;
   const sceneDurationMs = Math.max(1, scene.endMs - scene.startMs);
@@ -175,14 +182,14 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters }) => {
           />
         </div>
 
-        <AbsoluteFill style={{ justifyContent: "center", alignItems: isPortrait ? "center" : "flex-end", flexDirection: "row" }}>
+        <AbsoluteFill style={{ justifyContent: "center", alignItems: "flex-end", flexDirection: "row" }}>
           <div
             style={{
               display: "flex",
               flexDirection: "row",
               alignItems: "flex-end",
               gap: CHARACTER_GAP,
-              paddingBottom: isPortrait ? 0 : 195,
+              paddingBottom: characterPaddingBottom,
               transform: `scale(${charRowScale})`,
               transformOrigin: "center bottom",
             }}
