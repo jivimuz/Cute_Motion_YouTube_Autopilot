@@ -15,9 +15,11 @@
     "test:db": "tsx src/db/selftest.ts"
   },
   "dependencies": {
+    "@react-three/fiber": "^8.18.0",
     "@remotion/bundler": "4.0.286",
     "@remotion/cli": "4.0.286",
     "@remotion/renderer": "4.0.286",
+    "@remotion/three": "^4.0.286",
     "better-sqlite3": "^11.7.0",
     "commander": "^12.1.0",
     "google-auth-library": "^9.15.0",
@@ -26,12 +28,14 @@
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "remotion": "4.0.286",
+    "three": "^0.187.0",
     "zod": "^3.24.1"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.12",
     "@types/node": "^22.10.2",
     "@types/react": "18.3.1",
+    "@types/three": "^0.187.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2"
   }
