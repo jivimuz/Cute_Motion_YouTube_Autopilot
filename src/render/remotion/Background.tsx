@@ -344,9 +344,16 @@ function DistantTrees({ frame }: { frame: number }) {
 // A dirt path leading from the cottage's door toward the viewer, with
 // scattered pebble marks, so the house feels like a real, reachable place
 // rather than scenery pasted beside the garden.
+// Scaled up from the ground anchor (the translate below), not the SVG's own
+// origin, so the cottage grows from its foundation instead of floating or
+// sinking. Capped at 1.3x so its chimney smoke (see smokePuff) still clears
+// the concept-illustration card in the top-right corner (top:130, height:
+// 360) with margin to spare, rather than drifting up into it.
+const COTTAGE_SCALE = 1.3;
+
 function CottagePath() {
   return (
-    <g transform="translate(1660 900)">
+    <g transform={`translate(1660 900) scale(${COTTAGE_SCALE})`}>
       <path d="M-40,180 C-30,120 -24,60 -16,0 L16,0 C24,60 30,120 40,180 Z" fill="#D9BE93" opacity={0.9} />
       {[[-18, 140], [10, 110], [-10, 70], [14, 36]].map(([px, py], i) => (
         <ellipse key={i} cx={px} cy={py} rx={9} ry={5} fill="#C2A371" opacity={0.7} />
@@ -362,12 +369,12 @@ function CottagePath() {
 function Cottage({ frame }: { frame: number }) {
   const smokePuff = (seed: number) => {
     const t = ((frame + seed * 25) % 70) / 70;
-    return { y: -t * 70, opacity: (1 - t) * 0.5, scale: 0.5 + t * 0.7 };
+    return { y: -t * 55, opacity: (1 - t) * 0.5, scale: 0.5 + t * 0.7 };
   };
   const puffs = [smokePuff(0), smokePuff(1), smokePuff(2)];
 
   return (
-    <g transform="translate(1660 900)">
+    <g transform={`translate(1660 900) scale(${COTTAGE_SCALE})`}>
       <ellipse cx={0} cy={8} rx={130} ry={18} fill="#00000020" />
 
       <g transform="translate(-96 0)">
