@@ -39,7 +39,7 @@ const CAMERA_EASE = Easing.bezier(0.33, 0, 0.2, 1);
 // scenery, which is an acceptable crop but character mutilation is not.
 const STAGE_WIDTH = 1920;
 const STAGE_HEIGHT = 1080;
-const CHARACTER_WIDTH = 380;
+const CHARACTER_WIDTH = 475;
 const CHARACTER_GAP = 90;
 
 function cameraTransform(movement: string | undefined, progress: number): string {
