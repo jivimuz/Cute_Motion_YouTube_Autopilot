@@ -77,6 +77,8 @@ const CHARACTER_GAP = 90;
 // space between them" (parallax), instead of the whole scene sliding
 // around as one flat, glued-together plane.
 const BG_PARALLAX = 0.45;
+// Comic-style bold ink outline color, matching Character.tsx's INK.
+const INK = "#17110c";
 
 function cameraTransform(
   movement: string | undefined,
@@ -369,51 +371,111 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters, continuingSpeak
 
       {concept !== "none" && !showRainbow && <ConceptIllustration kind={concept} frame={frame} progress={progress} />}
 
-      {activeSpeaker && (
-        <div
-          style={{
-            position: "absolute",
-            bottom: 60,
-            left: 0,
-            right: 0,
-            display: "flex",
-            justifyContent: "center",
-            opacity: captionIn,
-            transform: `translateY(${interpolate(captionIn, [0, 1], [16, 0])}px) scale(${interpolate(captionIn, [0, 1], [0.96, 1])})`,
-          }}
-        >
+      {activeSpeaker && (() => {
+        // A speech bubble (round, tailed, white) for a character's line vs
+        // a narration box (square-cornered, cream, no tail) for the
+        // narrator - the same distinction real comics draw between
+        // dialogue and captions - instead of one plain dark bar for both.
+        const bubbleBg = isNarratorLine ? "#fbf3df" : "#ffffff";
+        const activeSpeakerIdx = !isNarratorLine ? speakerNames.indexOf(activeSpeaker.speaker) : -1;
+        const tailFraction =
+          !isNarratorLine && speakerNames.length > 1 && activeSpeakerIdx >= 0
+            ? activeSpeakerIdx / (speakerNames.length - 1)
+            : 0.5;
+        return (
           <div
             style={{
-              maxWidth: Math.min(1100, width * 0.92),
-              padding: "14px 32px",
-              borderRadius: 26,
-              background: "rgba(22,18,14,0.58)",
+              position: "absolute",
+              // Clear the letterbox bar (landscape only) plus room for the
+              // speech bubble's tail, so neither gets swallowed by it.
+              bottom: letterboxHeight + 60,
+              left: 0,
+              right: 0,
               display: "flex",
-              alignItems: "center",
-              gap: 10,
+              justifyContent: "center",
+              opacity: captionIn,
+              transform: `translateY(${interpolate(captionIn, [0, 1], [16, 0])}px) scale(${interpolate(captionIn, [0, 1], [0.96, 1])})`,
             }}
           >
-            {speakerColor && (
-              <span style={{ width: 14, height: 14, borderRadius: "50%", background: speakerColor, flexShrink: 0 }} />
-            )}
-            <span
+            <div
               style={{
-                fontFamily: "sans-serif",
-                fontSize: captionFontSize,
-                fontStyle: isNarratorLine ? "italic" : "normal",
-                color: "#ffffff",
-                textAlign: "center",
-                lineHeight: 1.3,
+                position: "relative",
+                maxWidth: Math.min(1100, width * 0.92),
+                padding: "14px 32px",
+                borderRadius: isNarratorLine ? 12 : 32,
+                background: bubbleBg,
+                border: `5px solid ${INK}`,
+                // A flat, hard-edged offset shadow (no blur) - the comic-
+                // panel look, as distinct from a soft realistic drop
+                // shadow as the bold ink outline is from a thin stroke.
+                boxShadow: `8px 8px 0 rgba(0,0,0,0.75)`,
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
               }}
             >
-              {!isNarratorLine && (
-                <span style={{ fontWeight: 700 }}>{activeSpeaker.speaker}: </span>
+              {speakerColor && (
+                <span
+                  style={{
+                    width: 16,
+                    height: 16,
+                    borderRadius: "50%",
+                    background: speakerColor,
+                    border: `2.5px solid ${INK}`,
+                    flexShrink: 0,
+                  }}
+                />
               )}
-              <span style={{ fontWeight: isNarratorLine ? 500 : 400 }}>{activeSpeaker.text}</span>
-            </span>
+              <span
+                style={{
+                  fontFamily: "sans-serif",
+                  fontSize: captionFontSize,
+                  fontStyle: isNarratorLine ? "italic" : "normal",
+                  color: INK,
+                  textAlign: "center",
+                  lineHeight: 1.3,
+                }}
+              >
+                {!isNarratorLine && (
+                  <span style={{ fontWeight: 800 }}>{activeSpeaker.speaker}: </span>
+                )}
+                <span style={{ fontWeight: isNarratorLine ? 500 : 400 }}>{activeSpeaker.text}</span>
+              </span>
+
+              {!isNarratorLine && (
+                <>
+                  <div
+                    style={{
+                      position: "absolute",
+                      bottom: -19,
+                      left: `${10 + tailFraction * 80}%`,
+                      transform: "translateX(-50%)",
+                      width: 0,
+                      height: 0,
+                      borderLeft: "20px solid transparent",
+                      borderRight: "20px solid transparent",
+                      borderTop: `22px solid ${INK}`,
+                    }}
+                  />
+                  <div
+                    style={{
+                      position: "absolute",
+                      bottom: -12,
+                      left: `${10 + tailFraction * 80}%`,
+                      transform: "translateX(-50%)",
+                      width: 0,
+                      height: 0,
+                      borderLeft: "14px solid transparent",
+                      borderRight: "14px solid transparent",
+                      borderTop: `16px solid ${bubbleBg}`,
+                    }}
+                  />
+                </>
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </AbsoluteFill>
   );
 };
