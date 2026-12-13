@@ -1,7 +1,9 @@
 import React, { useMemo } from "react";
 import { interpolate, useCurrentFrame, spring, useVideoConfig } from "remotion";
+import { Outlines } from "@react-three/drei";
 import * as THREE from "three";
 import type { CharacterShape, Expression } from "../characters/Character";
+import { getToonGradientMap } from "./toonGradient";
 
 export interface Character3DProps {
   primary: string;
@@ -43,6 +45,21 @@ const ENTRANCE_SPRING: Record<Expression, { damping: number; mass: number }> = {
 // while a small sphere nestling into a much bigger one blends into one
 // continuous silhouette instead.
 const OVERALL_SCALE = 0.74;
+
+// Every solid body part gets a flat, banded (toon/cel) material plus a
+// drawn black outline instead of a smooth PBR gradient with a specular
+// highlight - a real earlier render of the PBR version, reviewed by the
+// person this is for, read as an unsettling glossy doll, not a cartoon.
+// MeshToonMaterial's hard-edged shading bands + an inverted-hull outline
+// (drei's <Outlines>) is the standard, well-documented fix for exactly
+// this (Wind-Waker-style cel shading), and it also matches the 2D
+// renderer's own look: flat fills with a dark stroke around the shape.
+function ToonMat({ color }: { color: THREE.Color }) {
+  return <meshToonMaterial color={color} gradientMap={getToonGradientMap()} />;
+}
+
+const OUTLINE_COLOR = "#17120d";
+const OUTLINE_THICKNESS = 2.4;
 
 /**
  * The 3D counterpart of ../characters/Character.tsx. Keeps the same prop
@@ -148,11 +165,13 @@ export const Character3D: React.FC<Character3DProps> = ({
       <group position={[attachX, SHOULDER_Y, 0]} rotation={[0, 0, angle]}>
         <mesh position={[sign * 0.24, -0.28, 0]} castShadow>
           <capsuleGeometry args={[0.135, 0.42, 4, 8]} />
-          <meshStandardMaterial color={primaryColor} roughness={0.55} />
+          <ToonMat color={primaryColor} />
+          <Outlines thickness={OUTLINE_THICKNESS} color={OUTLINE_COLOR} />
         </mesh>
         <mesh position={[sign * 0.24, -0.55, 0]} castShadow>
           <sphereGeometry args={[0.15, 16, 16]} />
-          <meshStandardMaterial color={secondaryColor} roughness={0.5} />
+          <ToonMat color={secondaryColor} />
+          <Outlines thickness={OUTLINE_THICKNESS} color={OUTLINE_COLOR} />
         </mesh>
       </group>
     );
@@ -175,7 +194,8 @@ export const Character3D: React.FC<Character3DProps> = ({
       {[-1, 1].map((side) => (
         <mesh key={side} position={[side * 0.32 * sx, BODY_Y - BODY_RY + 0.1, 0.1]} castShadow>
           <sphereGeometry args={[0.2, 16, 16]} />
-          <meshStandardMaterial color={secondaryColor} roughness={0.55} />
+          <ToonMat color={secondaryColor} />
+          <Outlines thickness={OUTLINE_THICKNESS} color={OUTLINE_COLOR} />
         </mesh>
       ))}
 
@@ -185,13 +205,14 @@ export const Character3D: React.FC<Character3DProps> = ({
           chibi proportions (see BODY_Y's comment above) */}
       <mesh position={[0, BODY_Y, 0]} scale={[BODY_RX, BODY_RY, BODY_RZ]} castShadow receiveShadow>
         <sphereGeometry args={[1, 28, 28]} />
-        <meshStandardMaterial color={primaryColor} roughness={0.5} metalness={0.05} />
+        <ToonMat color={primaryColor} />
+        <Outlines thickness={OUTLINE_THICKNESS} color={OUTLINE_COLOR} />
       </mesh>
 
       {/* belly / secondary marking, kept subtle and clear of the face */}
       <mesh position={[0, BODY_Y - BODY_RY * 0.3, BODY_RZ * 0.85]} scale={[BODY_RX * 0.55, BODY_RY * 0.5, 0.1]}>
         <sphereGeometry args={[1, 18, 18]} />
-        <meshStandardMaterial color={secondaryColor} roughness={0.6} />
+        <ToonMat color={secondaryColor} />
       </mesh>
 
       {/* head - the dominant shape, carrying the face and any
@@ -199,7 +220,8 @@ export const Character3D: React.FC<Character3DProps> = ({
       <group position={[0, HEAD_Y, 0]}>
         <mesh scale={[HEAD_RX, HEAD_RY, HEAD_RZ]} castShadow receiveShadow>
           <sphereGeometry args={[1, 32, 32]} />
-          <meshStandardMaterial color={primaryColor} roughness={0.5} metalness={0.05} />
+          <ToonMat color={primaryColor} />
+          <Outlines thickness={OUTLINE_THICKNESS} color={OUTLINE_COLOR} />
         </mesh>
 
         {shape === "bunny" &&
@@ -207,11 +229,12 @@ export const Character3D: React.FC<Character3DProps> = ({
             <group key={side} position={[side * 0.32 * sx, 0.72 * sy, -0.05]} rotation={[0.15, 0, side * 0.1]}>
               <mesh position={[0, 0.28, 0]} castShadow>
                 <capsuleGeometry args={[0.12, 0.5, 4, 8]} />
-                <meshStandardMaterial color={primaryColor} roughness={0.55} />
+                <ToonMat color={primaryColor} />
+                <Outlines thickness={OUTLINE_THICKNESS} color={OUTLINE_COLOR} />
               </mesh>
               <mesh position={[0, 0.28, 0.035]} scale={[0.55, 0.8, 0.3]}>
                 <capsuleGeometry args={[0.1, 0.38, 4, 8]} />
-                <meshStandardMaterial color={secondaryColor} roughness={0.6} />
+                <ToonMat color={secondaryColor} />
               </mesh>
             </group>
           ))}
@@ -219,14 +242,16 @@ export const Character3D: React.FC<Character3DProps> = ({
         {shape === "dino" && (
           <mesh position={[0, 0.5 * sy, -0.62 * sz]} rotation={[0.35, 0, 0]} castShadow>
             <coneGeometry args={[0.17, 0.4, 8]} />
-            <meshStandardMaterial color={secondaryColor} roughness={0.6} />
+            <ToonMat color={secondaryColor} />
+            <Outlines thickness={OUTLINE_THICKNESS} color={OUTLINE_COLOR} />
           </mesh>
         )}
 
         {shape === "fruit" && (
           <mesh position={[0.1, 0.88 * sy, 0]} rotation={[0, 0, 0.5]} castShadow>
             <coneGeometry args={[0.15, 0.3, 10]} />
-            <meshStandardMaterial color={secondaryColor} roughness={0.6} />
+            <ToonMat color={secondaryColor} />
+            <Outlines thickness={OUTLINE_THICKNESS} color={OUTLINE_COLOR} />
           </mesh>
         )}
 
@@ -234,14 +259,18 @@ export const Character3D: React.FC<Character3DProps> = ({
           [-1, 1].map((side) => (
             <mesh key={side} position={[side * 0.72 * sx, -0.08, 0.08]} scale={[0.5, 0.4, 0.5]} castShadow>
               <sphereGeometry args={[1, 20, 20]} />
-              <meshStandardMaterial color={primaryColor} roughness={0.5} />
+              <ToonMat color={primaryColor} />
+              <Outlines thickness={OUTLINE_THICKNESS} color={OUTLINE_COLOR} />
             </mesh>
           ))}
 
-        {/* glossy head highlight */}
+        {/* drawn-on "toy shine" highlight - a deliberate flat cartoon
+            device (the 2D renderer paints the same thing as a plain
+            opacity ellipse), not a PBR specular artifact, so it stays a
+            flat, unlit shape layered on top of the toon-shaded head. */}
         <mesh position={[0.3 * sx, 0.4 * sy, 0.66 * sz]} scale={[0.19, 0.13, 0.05]}>
           <sphereGeometry args={[1, 12, 12]} />
-          <meshBasicMaterial color={whiteColor} transparent opacity={0.35} />
+          <meshBasicMaterial color={whiteColor} transparent opacity={0.3} />
         </mesh>
 
         {/* eyes - deliberately large, per the "bigger eyes read as cuter
@@ -258,6 +287,15 @@ export const Character3D: React.FC<Character3DProps> = ({
               <mesh position={[0, -0.02, 0.08]} scale={[1, eyeOpenness, 1]}>
                 <sphereGeometry args={[0.095, 12, 12]} />
                 <meshBasicMaterial color={darkColor} />
+              </mesh>
+              {/* a tiny catchlight sparkle - flat cartoon eyes read as
+                  warm and alive specifically because of a drawn highlight
+                  dot, the same trick the 2D renderer's eyes use; a toon
+                  material with no specular has nothing like it on its
+                  own. */}
+              <mesh position={[-0.04, 0.06, 0.1]} scale={[1, eyeOpenness, 1]}>
+                <sphereGeometry args={[0.028, 8, 8]} />
+                <meshBasicMaterial color={whiteColor} />
               </mesh>
             </group>
           ))}

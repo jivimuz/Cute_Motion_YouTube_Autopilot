@@ -1,8 +1,10 @@
 import React from "react";
 import { ThreeCanvas } from "@remotion/three";
 import { interpolate, Easing, useCurrentFrame, useVideoConfig } from "remotion";
+import { Outlines } from "@react-three/drei";
 import * as THREE from "three";
 import { Character3D, type Character3DProps } from "./Character3D";
+import { getToonGradientMap } from "./toonGradient";
 
 export interface Scene3DCharacterSpec extends Omit<Character3DProps, "x"> {
   name: string;
@@ -33,16 +35,22 @@ const groundColorFor: Record<string, string> = {
   stormy: "#9aab8d",
 };
 
+const TRUNK_COLOR = new THREE.Color("#8a5a3a");
+const LEAF_COLOR = new THREE.Color("#4a9d5f");
+const TREE_OUTLINE = "#17120d";
+
 function SimpleTree({ x, z, scale = 1 }: { x: number; z: number; scale?: number }) {
   return (
     <group position={[x, -1, z]} scale={scale}>
       <mesh position={[0, 0.3, 0]} castShadow>
         <cylinderGeometry args={[0.08, 0.1, 0.6, 8]} />
-        <meshStandardMaterial color={new THREE.Color("#8a5a3a")} roughness={0.8} />
+        <meshToonMaterial color={TRUNK_COLOR} gradientMap={getToonGradientMap()} />
+        <Outlines thickness={2} color={TREE_OUTLINE} />
       </mesh>
       <mesh position={[0, 0.9, 0]} castShadow>
         <coneGeometry args={[0.5, 1, 10]} />
-        <meshStandardMaterial color={new THREE.Color("#4a9d5f")} roughness={0.7} />
+        <meshToonMaterial color={LEAF_COLOR} gradientMap={getToonGradientMap()} />
+        <Outlines thickness={2} color={TREE_OUTLINE} />
       </mesh>
     </group>
   );
@@ -83,13 +91,22 @@ export const Scene3D: React.FC<Scene3DProps> = ({ width, height, characters, cam
     <ThreeCanvas width={width} height={height} camera={{ position: [camX, 0.3, camZ], fov: 32 }}>
       <color attach="background" args={[sky]} />
       <fog attach="fog" args={[sky, 8, 16]} />
-      <hemisphereLight args={[sky, ground, 0.9]} />
-      <ambientLight intensity={0.35} />
-      <directionalLight position={[3, 5, 4]} intensity={1.1} castShadow />
+      {/* A toon material's whole look lives in its hard shading bands, so
+          lighting is tuned the opposite way from the earlier PBR pass:
+          a strong single key light (clear band separation) with just
+          enough low, cool ambient/hemisphere fill to keep shadow sides
+          readable instead of pure black - plus a soft warm back/rim light,
+          the one simple "cinematic" light-direction trick that reads
+          instantly (a bright edge separating the character from the sky)
+          without needing full post-processing. */}
+      <hemisphereLight args={[sky, ground, 0.45]} />
+      <ambientLight intensity={0.2} />
+      <directionalLight position={[3, 5, 4]} intensity={2.4} castShadow />
+      <directionalLight position={[-2.5, 2, -4]} intensity={0.6} color="#ffd9a0" />
 
       <mesh position={[0, -1, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[40, 40]} />
-        <meshStandardMaterial color={new THREE.Color(ground)} roughness={0.9} />
+        <meshToonMaterial color={new THREE.Color(ground)} gradientMap={getToonGradientMap()} />
       </mesh>
 
       <SimpleTree x={-3.4} z={-1.5} scale={1.1} />
