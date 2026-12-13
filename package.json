@@ -15,6 +15,7 @@
     "test:db": "tsx src/db/selftest.ts"
   },
   "dependencies": {
+    "@react-three/drei": "^9.122.0",
     "@remotion/bundler": "4.0.286",
     "@remotion/cli": "4.0.286",
     "@remotion/renderer": "4.0.286",
