@@ -77,6 +77,69 @@ const CHARACTER_GAP = 90;
 // space between them" (parallax), instead of the whole scene sliding
 // around as one flat, glued-together plane.
 const BG_PARALLAX = 0.45;
+// Comic-style bold ink outline color, matching Character.tsx's INK.
+const INK = "#17110c";
+
+// A shot is the director's framing CHOICE for the whole scene (how zoomed
+// in, how centered, whether the frame tilts) - constant for the scene's
+// duration. The per-frame zoom/pan computed below is the camera's
+// MOVEMENT within that choice. Conflating the two is why a renderer ends
+// up with exactly one angle (front, medium, dead-center) repeated for
+// every scene: "camera movement" alone only ever nudges that same single
+// framing, it never actually changes it.
+export type ShotType = "wide" | "medium" | "closeup" | "lowAngle" | "dutchTilt";
+
+export interface ShotFraming {
+  scale: number;
+  translateY: number;
+  rotateDeg: number;
+}
+
+function shotFraming(shot: ShotType, vSeed: number): ShotFraming {
+  switch (shot) {
+    // Zoomed out further than any in-scene "zoom out" move reaches on its
+    // own - the establishing/orienting shot, so the environment reads as a
+    // real place instead of a backdrop glimpsed only at the edges.
+    case "wide":
+      return { scale: 0.8, translateY: 0, rotateDeg: 0 };
+    // Pushed in tight and recentred higher in frame, cropping toward
+    // chest/face height - a reaction/beat shot, not the same medium shot
+    // every line gets.
+    case "closeup":
+      return { scale: 1.3, translateY: -70, rotateDeg: 0 };
+    // Bigger and framed slightly high, as if the camera is down low
+    // looking up - reserved for a triumphant/energetic beat (a shared
+    // "together" cheer, an excited "jump"), so it reads as a deliberate
+    // high point rather than just another push-in.
+    case "lowAngle":
+      return { scale: 1.22, translateY: -15, rotateDeg: 0 };
+    // A small, seeded tilt (direction/magnitude varies by scene, never
+    // random each render) for a startled/surprised beat - the one angle
+    // here that isn't just scale/position, a genuine off-kilter frame.
+    case "dutchTilt":
+      return { scale: 1.1, translateY: 0, rotateDeg: (vSeed - 0.5) * 10 };
+    case "medium":
+    default:
+      return { scale: 1, translateY: 0, rotateDeg: 0 };
+  }
+}
+
+// Chooses the shot per scene from what the scene actually contains, not a
+// fixed rotation - an establishing wide for the episode's opening beat, a
+// heroic low angle for a shared celebration or an excited burst, a
+// startled dutch tilt for a "surprised" line, and otherwise an alternation
+// (seeded by scene number, so it's stable across renders rather than
+// reshuffling) between medium and either closeup (solo scenes) or wide
+// (ensemble scenes) so two consecutive ordinary scenes don't read as the
+// identical angle by default.
+function pickShot(sceneNumber: number, speakerCount: number, interaction: string | undefined, hasEmphasis: boolean): ShotType {
+  if (sceneNumber === 1) return "wide";
+  if (interaction === "together" || interaction === "jump") return "lowAngle";
+  if (hasEmphasis) return "dutchTilt";
+  const seed = seedFromNumber(sceneNumber * 7.3);
+  if (speakerCount <= 1) return seed < 0.5 ? "closeup" : "medium";
+  return seed < 0.5 ? "wide" : "medium";
+}
 
 function cameraTransform(
   movement: string | undefined,
@@ -84,7 +147,8 @@ function cameraTransform(
   durationMs: number,
   emphasize: boolean,
   vSeed: number,
-  parallax = 1
+  parallax = 1,
+  shot: ShotFraming = { scale: 1, translateY: 0, rotateDeg: 0 }
 ): string {
   const m = (movement ?? "").toLowerCase();
   const opts = { easing: CAMERA_EASE, extrapolateRight: "clamp" as const };
@@ -98,21 +162,21 @@ function cameraTransform(
   // push rather than a perfectly centered, mechanical one every time.
   const vShift = interpolate(progress, [0, 1], [0, (vSeed - 0.5) * 22 * intensity], opts);
 
+  let moveX = 0;
+  let moveScale = drift;
   if (m.includes("zoom in")) {
-    return `translateY(${vShift}px) scale(${interpolate(progress, [0, 1], [1, 1 + 0.16 * intensity], opts)})`;
+    moveScale = interpolate(progress, [0, 1], [1, 1 + 0.16 * intensity], opts);
+  } else if (m.includes("zoom out")) {
+    moveScale = interpolate(progress, [0, 1], [1 + 0.16 * intensity, 1], opts);
+  } else if (m.includes("pan right")) {
+    moveX = interpolate(progress, [0, 1], [-28 * intensity, 28 * intensity], opts);
+  } else if (m.includes("pan left")) {
+    moveX = interpolate(progress, [0, 1], [28 * intensity, -28 * intensity], opts);
   }
-  if (m.includes("zoom out")) {
-    return `translateY(${vShift}px) scale(${interpolate(progress, [0, 1], [1 + 0.16 * intensity, 1], opts)})`;
-  }
-  if (m.includes("pan right")) {
-    const x = interpolate(progress, [0, 1], [-28 * intensity, 28 * intensity], opts);
-    return `translate(${x}px, ${vShift}px) scale(${drift})`;
-  }
-  if (m.includes("pan left")) {
-    const x = interpolate(progress, [0, 1], [28 * intensity, -28 * intensity], opts);
-    return `translate(${x}px, ${vShift}px) scale(${drift})`;
-  }
-  return `translateY(${vShift}px) scale(${drift})`;
+
+  const totalScale = shot.scale * moveScale;
+  const totalY = shot.translateY + vShift;
+  return `translate(${moveX}px, ${totalY}px) rotate(${shot.rotateDeg}deg) scale(${totalScale})`;
 }
 
 export const Scene: React.FC<SceneProps> = ({ scene, characters, continuingSpeakers }) => {
@@ -222,6 +286,32 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters, continuingSpeak
   const isClimax = sceneHasEmphasis || scene.interaction === "together";
   const cameraProgress = isClimax ? holdProgress(progress) : progress;
   const vSeed = seedFromNumber(scene.sceneNumber);
+  // The director's framing choice for this scene - see pickShot/shotFraming
+  // above. Constant for the whole scene; the per-frame zoom/pan above still
+  // animates within it.
+  const shot = shotFraming(
+    pickShot(scene.sceneNumber, speakerNames.length, scene.interaction, sceneHasEmphasis),
+    vSeed
+  );
+  // The background art is painted edge-to-edge with zero overscan margin
+  // (Background.tsx's viewBox is exactly the 1920x1080 stage) - on an
+  // exact-aspect landscape frame that leaves no slack to zoom OUT or shift
+  // without baring an unpainted edge. A "wide" shot's smaller scale (and
+  // closeup/lowAngle's upward shift) is only safe to apply to the
+  // character layer, which is transparent everywhere else and has no edge
+  // to bare. The background still shares the shot's rotation (a dutch
+  // tilt has to turn the whole world, or only the characters would look
+  // tilted) and never shrinks past its native 1:1 fit.
+  const backgroundShot: ShotFraming = { scale: Math.max(1, shot.scale), translateY: 0, rotateDeg: shot.rotateDeg };
+  // A closeup/low-angle's extra zoom is applied on top of the character
+  // row's own already-tight portrait fit (charRowScale, above) - on a
+  // multi-speaker portrait scene that row can be fitted right up against
+  // the frame's edges already, and stacking more zoom on top of that would
+  // push hands/arms off-screen instead of just reading as "closer". Capped
+  // to whatever headroom charRowScale has left, so a lone speaker (which
+  // never needs the cap) still gets the full intended push.
+  const charShotScaleCap = Math.max(1, (width * 0.98) / (charRowNativeWidth * charRowScale));
+  const characterShot: ShotFraming = { ...shot, scale: Math.min(shot.scale, charShotScaleCap) };
   // Landscape only: thin top/bottom bars for a widescreen cinematic frame.
   // Shorts stay full-bleed - a portrait Short has no spare vertical room to
   // give up for a look that reads as "widescreen" anyway. Painted behind
@@ -231,6 +321,12 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters, continuingSpeak
 
   return (
     <AbsoluteFill style={{ overflow: "hidden", opacity: cutFade, filter: "contrast(1.08) saturate(1.14)" }}>
+      {/* A fixed, unscaled sky-color fill behind everything - a "wide" shot
+          zooms the background out past its normal 1:1 cover fit, which on
+          an exact-aspect landscape frame has zero overscan margin to spare;
+          this is the fallback so that ever shows plain sky color at the
+          frame's edge instead of a blank gap, not just normal letterboxing. */}
+      <AbsoluteFill style={{ background: skyStops[0] ?? "#bfe3f7" }} />
       {/* Background and characters get their own camera transforms, the
           background's dampened by BG_PARALLAX - the same push/pan then
           moves the two layers at different speeds (true parallax) instead
@@ -239,7 +335,7 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters, continuingSpeak
           without actual 3D geometry. */}
       <AbsoluteFill
         style={{
-          transform: cameraTransform(scene.cameraMovement, cameraProgress, sceneDurationMs, sceneHasEmphasis, vSeed, BG_PARALLAX),
+          transform: cameraTransform(scene.cameraMovement, cameraProgress, sceneDurationMs, sceneHasEmphasis, vSeed, BG_PARALLAX, backgroundShot),
         }}
       >
         <div
@@ -263,7 +359,7 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters, continuingSpeak
 
       <AbsoluteFill
         style={{
-          transform: cameraTransform(scene.cameraMovement, cameraProgress, sceneDurationMs, sceneHasEmphasis, vSeed),
+          transform: cameraTransform(scene.cameraMovement, cameraProgress, sceneDurationMs, sceneHasEmphasis, vSeed, 1, characterShot),
           justifyContent: "center",
           alignItems: "flex-end",
           flexDirection: "row",
@@ -369,51 +465,111 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters, continuingSpeak
 
       {concept !== "none" && !showRainbow && <ConceptIllustration kind={concept} frame={frame} progress={progress} />}
 
-      {activeSpeaker && (
-        <div
-          style={{
-            position: "absolute",
-            bottom: 60,
-            left: 0,
-            right: 0,
-            display: "flex",
-            justifyContent: "center",
-            opacity: captionIn,
-            transform: `translateY(${interpolate(captionIn, [0, 1], [16, 0])}px) scale(${interpolate(captionIn, [0, 1], [0.96, 1])})`,
-          }}
-        >
+      {activeSpeaker && (() => {
+        // A speech bubble (round, tailed, white) for a character's line vs
+        // a narration box (square-cornered, cream, no tail) for the
+        // narrator - the same distinction real comics draw between
+        // dialogue and captions - instead of one plain dark bar for both.
+        const bubbleBg = isNarratorLine ? "#fbf3df" : "#ffffff";
+        const activeSpeakerIdx = !isNarratorLine ? speakerNames.indexOf(activeSpeaker.speaker) : -1;
+        const tailFraction =
+          !isNarratorLine && speakerNames.length > 1 && activeSpeakerIdx >= 0
+            ? activeSpeakerIdx / (speakerNames.length - 1)
+            : 0.5;
+        return (
           <div
             style={{
-              maxWidth: Math.min(1100, width * 0.92),
-              padding: "14px 32px",
-              borderRadius: 26,
-              background: "rgba(22,18,14,0.58)",
+              position: "absolute",
+              // Clear the letterbox bar (landscape only) plus room for the
+              // speech bubble's tail, so neither gets swallowed by it.
+              bottom: letterboxHeight + 60,
+              left: 0,
+              right: 0,
               display: "flex",
-              alignItems: "center",
-              gap: 10,
+              justifyContent: "center",
+              opacity: captionIn,
+              transform: `translateY(${interpolate(captionIn, [0, 1], [16, 0])}px) scale(${interpolate(captionIn, [0, 1], [0.96, 1])})`,
             }}
           >
-            {speakerColor && (
-              <span style={{ width: 14, height: 14, borderRadius: "50%", background: speakerColor, flexShrink: 0 }} />
-            )}
-            <span
+            <div
               style={{
-                fontFamily: "sans-serif",
-                fontSize: captionFontSize,
-                fontStyle: isNarratorLine ? "italic" : "normal",
-                color: "#ffffff",
-                textAlign: "center",
-                lineHeight: 1.3,
+                position: "relative",
+                maxWidth: Math.min(1100, width * 0.92),
+                padding: "14px 32px",
+                borderRadius: isNarratorLine ? 12 : 32,
+                background: bubbleBg,
+                border: `5px solid ${INK}`,
+                // A flat, hard-edged offset shadow (no blur) - the comic-
+                // panel look, as distinct from a soft realistic drop
+                // shadow as the bold ink outline is from a thin stroke.
+                boxShadow: `8px 8px 0 rgba(0,0,0,0.75)`,
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
               }}
             >
-              {!isNarratorLine && (
-                <span style={{ fontWeight: 700 }}>{activeSpeaker.speaker}: </span>
+              {speakerColor && (
+                <span
+                  style={{
+                    width: 16,
+                    height: 16,
+                    borderRadius: "50%",
+                    background: speakerColor,
+                    border: `2.5px solid ${INK}`,
+                    flexShrink: 0,
+                  }}
+                />
               )}
-              <span style={{ fontWeight: isNarratorLine ? 500 : 400 }}>{activeSpeaker.text}</span>
-            </span>
+              <span
+                style={{
+                  fontFamily: "sans-serif",
+                  fontSize: captionFontSize,
+                  fontStyle: isNarratorLine ? "italic" : "normal",
+                  color: INK,
+                  textAlign: "center",
+                  lineHeight: 1.3,
+                }}
+              >
+                {!isNarratorLine && (
+                  <span style={{ fontWeight: 800 }}>{activeSpeaker.speaker}: </span>
+                )}
+                <span style={{ fontWeight: isNarratorLine ? 500 : 400 }}>{activeSpeaker.text}</span>
+              </span>
+
+              {!isNarratorLine && (
+                <>
+                  <div
+                    style={{
+                      position: "absolute",
+                      bottom: -19,
+                      left: `${10 + tailFraction * 80}%`,
+                      transform: "translateX(-50%)",
+                      width: 0,
+                      height: 0,
+                      borderLeft: "20px solid transparent",
+                      borderRight: "20px solid transparent",
+                      borderTop: `22px solid ${INK}`,
+                    }}
+                  />
+                  <div
+                    style={{
+                      position: "absolute",
+                      bottom: -12,
+                      left: `${10 + tailFraction * 80}%`,
+                      transform: "translateX(-50%)",
+                      width: 0,
+                      height: 0,
+                      borderLeft: "14px solid transparent",
+                      borderRight: "14px solid transparent",
+                      borderTop: `16px solid ${bubbleBg}`,
+                    }}
+                  />
+                </>
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </AbsoluteFill>
   );
 };

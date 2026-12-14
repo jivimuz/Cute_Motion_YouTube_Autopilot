@@ -1,0 +1,64 @@
+{
+  "scenes": [
+    {
+      "sceneNumber": 1,
+      "environment": "Pebble's laboratory",
+      "cameraMovement": "zoom in",
+      "lighting": "bright",
+      "lines": [
+        { "speaker": "narrator", "text": "Something is bubbling in Pebble's laboratory... and it just changed color!" },
+        { "speaker": "Pebble", "text": "Whoa! It turned PURPLE! Why does it do that?!", "expression": "surprised" }
+      ]
+    },
+    {
+      "sceneNumber": 2,
+      "environment": "Pebble's laboratory",
+      "cameraMovement": "none",
+      "lighting": "bright",
+      "interaction": "point",
+      "lines": [
+        { "speaker": "Pebble", "text": "Look, look! The blue one and the yellow one made this!", "expression": "happy" }
+      ]
+    },
+    {
+      "sceneNumber": 3,
+      "environment": "a deep dark cave",
+      "cameraMovement": "pan right",
+      "lighting": "night",
+      "lines": [
+        { "speaker": "narrator", "text": "Deep inside the cave, Fenn finds something glowing in the dark." },
+        { "speaker": "Fenn", "text": "A crystal! It's actually GLOWING all by itself!", "expression": "surprised" }
+      ]
+    },
+    {
+      "sceneNumber": 4,
+      "environment": "a deep dark cave",
+      "cameraMovement": "zoom in",
+      "lighting": "night",
+      "interaction": "jump",
+      "lines": [
+        { "speaker": "Fenn", "text": "I have to show everyone this right now!", "expression": "happy" }
+      ]
+    },
+    {
+      "sceneNumber": 5,
+      "environment": "a cozy clubhouse room",
+      "cameraMovement": "none",
+      "lighting": "soft",
+      "lines": [
+        { "speaker": "Drip", "text": "A glowing crystal AND a color-changing potion? What a day!", "expression": "curious" },
+        { "speaker": "Sprout", "text": "This is the BEST day ever!", "expression": "happy" }
+      ]
+    },
+    {
+      "sceneNumber": 6,
+      "environment": "a cozy clubhouse room",
+      "cameraMovement": "zoom out",
+      "lighting": "soft",
+      "interaction": "together",
+      "lines": [
+        { "speaker": "narrator", "text": "No matter which cozy corner of their world they explore, there's always something amazing to discover." }
+      ]
+    }
+  ]
+}

@@ -183,7 +183,15 @@ export const Character: React.FC<CharacterProps> = ({
     return sign * (16 + 7 * Math.sin(frame / 20 + phase + seed));
   };
 
-  const bodyGradId = `charBody-${primary.replace("#", "")}-${shape}`;
+  const bodyClipId = `charClip-${primary.replace("#", "")}-${shape}`;
+  const halftoneId = `charDots-${primary.replace("#", "")}`;
+
+  // Bold black ink + flat "spot" shading (one hard-edged shadow shape, one
+  // hard-edged highlight shape - no smooth gradient) instead of a soft
+  // continuous gradient is what actually reads as "comic", the same way a
+  // printed comic colors a flat shape with one or two solid shade patches,
+  // never a photographic blend.
+  const INK = "#17110c";
 
   const renderArm = (side: "left" | "right") => {
     const shoulderX = side === "left" ? 28 : 172;
@@ -196,10 +204,10 @@ export const Character: React.FC<CharacterProps> = ({
     const armPath = `M ${shoulderX - 9},${shoulderY - 2} Q ${shoulderX},${shoulderY - 7} ${shoulderX + 9},${shoulderY - 2} L ${shoulderX + 6},${shoulderY + armLen} Q ${shoulderX},${shoulderY + armLen + 6} ${shoulderX - 6},${shoulderY + armLen} Z`;
     return (
       <g key={side}>
-        <circle cx={shoulderX} cy={shoulderY} r={12} fill={primary} />
+        <circle cx={shoulderX} cy={shoulderY} r={12} fill={primary} stroke={INK} strokeWidth={4.5} />
         <g transform={`rotate(${angle} ${shoulderX} ${shoulderY})`}>
-          <path d={armPath} fill={primary} stroke="#00000018" strokeWidth={1.5} />
-          <circle cx={shoulderX} cy={shoulderY + armLen} r={12} fill={secondary} stroke="#00000022" strokeWidth={1} />
+          <path d={armPath} fill={primary} stroke={INK} strokeWidth={4.5} strokeLinejoin="round" />
+          <circle cx={shoulderX} cy={shoulderY + armLen} r={12} fill={secondary} stroke={INK} strokeWidth={4} />
         </g>
       </g>
     );
@@ -216,17 +224,17 @@ export const Character: React.FC<CharacterProps> = ({
   const earsOrHorns =
     shape === "bunny" ? (
       <>
-        <ellipse cx="65" cy="20" rx="14" ry="38" fill={primary} transform="rotate(-12 65 20)" />
-        <ellipse cx="135" cy="20" rx="14" ry="38" fill={primary} transform="rotate(12 135 20)" />
+        <ellipse cx="65" cy="20" rx="14" ry="38" fill={primary} stroke={INK} strokeWidth={4.5} transform="rotate(-12 65 20)" />
+        <ellipse cx="135" cy="20" rx="14" ry="38" fill={primary} stroke={INK} strokeWidth={4.5} transform="rotate(12 135 20)" />
       </>
     ) : shape === "dino" ? (
       <>
-        <polygon points="70,45 80,10 95,45" fill={secondary} />
-        <polygon points="100,42 110,8 125,42" fill={secondary} />
+        <polygon points="70,45 80,10 95,45" fill={secondary} stroke={INK} strokeWidth={4} strokeLinejoin="round" />
+        <polygon points="100,42 110,8 125,42" fill={secondary} stroke={INK} strokeWidth={4} strokeLinejoin="round" />
       </>
     ) : shape === "blob" ? (
       <>
-        <polygon points="80,22 88,2 96,22" fill={secondary} />
+        <polygon points="80,22 88,2 96,22" fill={secondary} stroke={INK} strokeWidth={4} strokeLinejoin="round" />
       </>
     ) : null;
 
@@ -242,38 +250,56 @@ export const Character: React.FC<CharacterProps> = ({
       }}
     >
       <defs>
-        {/* Soft form-shading gradient (light from upper-right, matching the
-            scene's golden-hour sun) instead of a flat, paper-cutout fill. */}
-        <linearGradient id={bodyGradId} x1="100%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stopColor={shade(primary, 32)} />
-          <stop offset="55%" stopColor={primary} />
-          <stop offset="100%" stopColor={shade(primary, -28)} />
-        </linearGradient>
+        <clipPath id={bodyClipId}>
+          <path d={bodyPath[shape]} />
+        </clipPath>
+        {/* Small repeating ink dots - the halftone texture real comics use
+            for printed shading, laid only inside the shadow patch below so
+            it reads as a shaded region's texture, not a flat gray wash. */}
+        <pattern id={halftoneId} width="7" height="7" patternUnits="userSpaceOnUse">
+          <circle cx="3.5" cy="3.5" r="1.4" fill={INK} />
+        </pattern>
       </defs>
 
       {/* ground-contact shadow so the character reads as standing, not floating */}
       <ellipse cx="100" cy="206" rx="54" ry="10" fill="#00000022" />
       {renderArm("left")}
       {earsOrHorns}
-      <path d={bodyPath[shape]} fill={`url(#${bodyGradId})`} stroke={shade(primary, -45)} strokeWidth={2} />
+      {/* Flat base color + bold ink outline (the comic look lives in the
+          outline weight and the hard-edged shade/highlight patches below,
+          not in a smooth gradient - a continuous blend is a painterly
+          technique, not a comic one). */}
+      <path d={bodyPath[shape]} fill={primary} stroke={INK} strokeWidth={7} strokeLinejoin="round" />
+      <g clipPath={`url(#${bodyClipId})`}>
+        {/* one hard-edged shadow patch (light reads as coming from upper
+            right, same story the old gradient told, just as a flat shape
+            instead of a blend) ... */}
+        <ellipse cx="68" cy="158" rx="68" ry="58" fill={shade(primary, -60)} opacity={0.55} />
+        {/* ...with a halftone dot texture over it, the one detail that
+            most specifically says "comic" rather than just "flat cartoon" */}
+        <ellipse cx="68" cy="158" rx="68" ry="58" fill={`url(#${halftoneId})`} opacity={0.5} />
+        {/* one hard-edged highlight patch, same spot-shading logic */}
+        <ellipse cx="138" cy="52" rx="42" ry="32" fill={shade(primary, 60)} opacity={0.4} />
+      </g>
       {shape === "fruit" && (
-        <ellipse cx="100" cy="190" rx="18" ry="8" fill={secondary} opacity={0.5} />
+        <ellipse cx="100" cy="190" rx="18" ry="8" fill={secondary} stroke={INK} strokeWidth={3} opacity={0.9} />
       )}
       {/* belly / secondary marking */}
-      <ellipse cx="100" cy="130" rx="38" ry="30" fill={secondary} opacity={0.85} />
-      {/* glossy highlight for a charming, dimensional "toy shine" */}
-      <ellipse cx="132" cy="55" rx="22" ry="14" fill="#FFFFFF" opacity={0.2} transform="rotate(-18 132 55)" />
+      <ellipse cx="100" cy="130" rx="38" ry="30" fill={secondary} stroke={INK} strokeWidth={4} />
+      {/* a crisp white shine shape - flat and hard-edged like printed
+          comic "shine" marks, not a soft translucent glow */}
+      <ellipse cx="132" cy="55" rx="20" ry="11" fill="#FFFFFF" opacity={0.55} transform="rotate(-18 132 55)" />
       {/* eyes */}
       <g transform={`translate(0 ${browY})`}>
-        <ellipse cx="78" cy="100" rx="15" ry={(17 + eyeCurve * 0.1) * eyeOpenness} fill="white" />
-        <ellipse cx="122" cy="100" rx="15" ry={(17 + eyeCurve * 0.1) * eyeOpenness} fill="white" />
+        <ellipse cx="78" cy="100" rx="15" ry={(17 + eyeCurve * 0.1) * eyeOpenness} fill="white" stroke={INK} strokeWidth={3} />
+        <ellipse cx="122" cy="100" rx="15" ry={(17 + eyeCurve * 0.1) * eyeOpenness} fill="white" stroke={INK} strokeWidth={3} />
         <circle cx="79" cy={102 + eyeCurve * 0.2} r={6.5 * eyeOpenness} fill="#1a1a1a" />
         <circle cx="123" cy={102 + eyeCurve * 0.2} r={6.5 * eyeOpenness} fill="#1a1a1a" />
         <circle cx="76.5" cy={99.5 + eyeCurve * 0.2} r={2 * eyeOpenness} fill="#FFFFFF" opacity={0.9} />
         <circle cx="120.5" cy={99.5 + eyeCurve * 0.2} r={2 * eyeOpenness} fill="#FFFFFF" opacity={0.9} />
       </g>
       {/* mouth */}
-      <ellipse cx="100" cy={140} rx={16} ry={6 + mouthOpen * 14} fill="#1a1a1a" opacity={0.9} />
+      <ellipse cx="100" cy={140} rx={16} ry={6 + mouthOpen * 14} fill="#1a1a1a" stroke={INK} strokeWidth={2} opacity={0.95} />
       {renderArm("right")}
     </svg>
   );

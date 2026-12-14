@@ -23,6 +23,7 @@ import { renderSilentVideo, renderThumbnail, renderViralThumbnail } from "../ren
 import { muxFinal } from "../render/mux.js";
 import { runComplianceCheck } from "../policy/check.js";
 import { runIllustrationCheck } from "../render/illustrationCheck.js";
+import { runLocationFlowCheck } from "../render/locationFlowCheck.js";
 import { runDurationCheck } from "../render/durationCheck.js";
 import { runDeviceAuthFlow, hasStoredToken } from "../youtube/auth.js";
 import { uploadVideo } from "../youtube/upload.js";
@@ -165,6 +166,10 @@ program
     console.log(`\nIllustration coverage: ${illustrationCheck.status}`);
     illustrationCheck.notes.forEach((n) => console.log(`  ${n}`));
 
+    const locationFlowCheck = runLocationFlowCheck(script);
+    console.log(`\nLocation flow check: ${locationFlowCheck.status}`);
+    locationFlowCheck.notes.forEach((n) => console.log(`  ${n}`));
+
     console.log(JSON.stringify(getContent(content.content_id), null, 2));
   });
 
@@ -246,6 +251,10 @@ async function runProduce(contentId: string, opts: ProduceOptions) {
   console.log(`Illustration coverage: ${illustrationCheck.status}`);
   illustrationCheck.notes.forEach((n) => console.log(`  ${n}`));
 
+  const locationFlowCheck = runLocationFlowCheck(script);
+  console.log(`Location flow check: ${locationFlowCheck.status}`);
+  locationFlowCheck.notes.forEach((n) => console.log(`  ${n}`));
+
   const outDir = path.resolve(opts.dataDir, "render", content.content_id);
   fs.mkdirSync(outDir, { recursive: true });
 
@@ -310,6 +319,7 @@ async function runProduce(contentId: string, opts: ProduceOptions) {
     durationSeconds: Math.round(timeline.totalDurationMs / 1000),
     complianceStatus: compliance.status,
     illustrationCoverage: illustrationCheck.status,
+    locationFlowCheck: locationFlowCheck.status,
     durationCheck: durationCheck.status,
   };
 }
