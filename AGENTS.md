@@ -80,7 +80,49 @@ list.
    just evenly-paced back-and-forth dialogue reads as flat no matter how
    polished the animation is — the renderer can only dramatize what the
    script actually gives it structural variety to work with.
-2. **Write an explicit hook first, before the rest of the script.** The first
+2. **Plan the location flow before writing any dialogue.** Decide, as a short
+   written outline (2-4 lines, not the full script yet), which places the
+   story will use, in what order, and *why* the story moves from one to the
+   next:
+   ```
+   Locations:
+   1. Pebble's lab (scenes 1-4) - the mystery starts here
+   2. Garden (scenes 5-8) - they go outside because the lab experiment needs
+      real sunlight to test the theory
+   ```
+   Default to **one primary location for the whole episode** unless the plot
+   itself requires travel (the characters go looking for something, follow a
+   clue somewhere else, or the story's resolution only makes sense in a
+   different place). Never change location just to "show more variety" or
+   because a background renders nicely - picking a new backdrop with no
+   story reason is exactly what reads as the episode randomly jumping around,
+   which looks worse than staying in one well-furnished place the whole
+   time. A location change needs its own line of dialogue or narration that
+   states or clearly implies the reason for moving (e.g. "Let's go check the
+   pond and see if it's really true!") - never a silent cut.
+
+   Once the locations are decided, reuse the **exact same `environment` text**
+   for every scene set in the same place (don't vary the wording scene to
+   scene - e.g. always write `"Pebble's laboratory"`, never alternate with
+   `"the lab"` or `"inside the workshop"`), so the renderer's scenery-matching
+   lands on the same backdrop every time instead of drifting unpredictably.
+   Background rendering now covers real indoor settings too, not just
+   outdoors - a laboratory, a cave, and a generic cozy room/treehouse/burrow
+   interior (see keyword lists in
+   `src/render/remotion/scenery-keywords.ts`) - so an indoor-set story gets
+   an actual furnished room, not an outdoor sky-and-hills backdrop with a
+   different floor color.
+
+   **Location flow check.** Both `save-script` and `produce` print a
+   "Location flow check" report right after the illustration coverage
+   report, showing the resolved backdrop sequence (`flow: lab (scene 1-2) ->
+   cave (scene 3-4) -> ...`) and warning if locations change on almost every
+   scene with barely a beat in each. This can only catch the most blatant
+   case (constant one-scene jumps) - it cannot judge whether a change is
+   narratively justified, so a clean report is not a substitute for actually
+   writing the location outline above; read it as a sanity check, not
+   approval.
+3. **Write an explicit hook first, before the rest of the script.** The first
    line spoken (scene 1, first `lines` entry) must grab attention in the first
    2-4 seconds — no slow "once upon a time" preamble. Use one of these
    patterns, whichever fits the story:
@@ -98,8 +140,8 @@ list.
    line) matches it — e.g. pair it with `"expression": "surprised"` or
    `"curious"`, not `"neutral"`. Never let the hook misrepresent what actually
    happens later in the story (that's a thumbnail/title problem too — see
-   step 4).
-3. **Write the script as JSON** matching this shape and save it to
+   step 5).
+4. **Write the script as JSON** matching this shape and save it to
    `data/scripts/<slug>.json`:
    ```json
    {
@@ -182,7 +224,7 @@ list.
    existing keyword if it's a true fit, or add a new concept illustration
    (diagram component + keywords) for that topic rather than shipping an
    episode whose main subject is never actually illustrated.
-4. **Generate 3-5 candidate viral titles, then a thumbnail caption, before
+5. **Generate 3-5 candidate viral titles, then a thumbnail caption, before
    saving anything.** This is the "viral generator" step — do it explicitly,
    don't skip straight to a generic title. For each candidate, apply one
    concrete high-CTR pattern:
@@ -203,7 +245,7 @@ list.
    which character should be featured (usually whoever has the most
    emotionally expressive moment) and an expression
    (`happy|curious|surprised`) that matches the hook's tone.
-5. Write the rest of the SEO yourself from the story: a `--description` and
+6. Write the rest of the SEO yourself from the story: a `--description` and
    comma-separated `--tags`. Include a handful of tags that match how someone
    would actually search for this exact topic (e.g. "how rainbows form",
    "why is the sky blue"), not just generic channel/genre tags. In the
@@ -214,7 +256,7 @@ list.
    YouTube, and tags/hashtags only ever support discovery — real watch time
    and retention (the hook, the pacing, the story itself) is what actually
    decides whether a Short gets pushed to more feeds, not metadata.
-6. **Run the whole rest of the pipeline in one command:**
+7. **Run the whole rest of the pipeline in one command:**
    ```
    npx tsx src/cli/index.ts publish \
      --type short|landscape --title "<winning title>" --topic "<slug>" \
