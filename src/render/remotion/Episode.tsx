@@ -10,6 +10,10 @@ export type EpisodeProps = {
   // "short" picks a portrait 1080x1920 canvas (see Root.tsx's
   // calculateMetadata); omitted/"landscape" keeps the normal 1920x1080 one.
   contentType?: "landscape" | "short";
+  /** The channel's free-text niche (e.g. "cerita misteri, urban legend") -
+   * resolved to a GenrePreset in Scene.tsx (see render/genre.ts) to nudge
+   * color grading, vignette/grain and camera pacing per genre. */
+  niche?: string;
 } & Record<string, unknown>;
 
 // Each scene is a separate Sequence, so characters normally remount - and
@@ -22,7 +26,7 @@ function speakerSet(scene: Timeline["scenes"][number], characters: Record<string
   return new Set(scene.lines.map((l) => l.speaker).filter((name) => name !== "narrator" && characters[name]));
 }
 
-export const Episode: React.FC<EpisodeProps> = ({ timeline, characters }) => {
+export const Episode: React.FC<EpisodeProps> = ({ timeline, characters, niche }) => {
   const { fps } = useVideoConfig();
   return (
     <>
@@ -32,7 +36,7 @@ export const Episode: React.FC<EpisodeProps> = ({ timeline, characters }) => {
         const continuingSpeakers = i > 0 ? speakerSet(timeline.scenes[i - 1], characters) : new Set<string>();
         return (
           <Sequence key={scene.sceneNumber} from={from} durationInFrames={durationInFrames} name={`Scene ${scene.sceneNumber}`}>
-            <Scene scene={scene} characters={characters} continuingSpeakers={continuingSpeakers} />
+            <Scene scene={scene} characters={characters} continuingSpeakers={continuingSpeakers} niche={niche} />
           </Sequence>
         );
       })}

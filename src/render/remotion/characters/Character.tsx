@@ -1,7 +1,7 @@
 import React from "react";
 import { interpolate, useCurrentFrame, spring, useVideoConfig } from "remotion";
 
-export type CharacterShape = "blob" | "bunny" | "dino" | "cloud" | "fruit";
+export type CharacterShape = "blob" | "bunny" | "dino" | "cloud" | "fruit" | "human";
 export type Expression = "neutral" | "happy" | "curious" | "surprised";
 
 export interface CharacterProps {
@@ -194,9 +194,14 @@ export const Character: React.FC<CharacterProps> = ({
   const INK = "#17110c";
 
   const renderArm = (side: "left" | "right") => {
-    const shoulderX = side === "left" ? 28 : 172;
-    const shoulderY = 122;
-    const armLen = 56;
+    // A human's shoulders sit narrower, at the top of the (much smaller,
+    // separately drawn) torso below the head, instead of the wide, mid-body
+    // attachment point that suits the round blob/bunny/dino/cloud/fruit
+    // shapes - see HEAD_SCALE/TORSO_TOP_Y below for why the head is small
+    // here while every other shape's "head" is actually its whole body.
+    const shoulderX = shape === "human" ? (side === "left" ? 60 : 140) : side === "left" ? 28 : 172;
+    const shoulderY = shape === "human" ? 118 : 122;
+    const armLen = shape === "human" ? 42 : 56;
     const angle = armAngle(side);
     // A gently tapered limb (wider at the shoulder, narrower at the wrist)
     // instead of a uniform-width stroked line - reads as an organic limb,
@@ -219,6 +224,53 @@ export const Character: React.FC<CharacterProps> = ({
     dino: "M70,40 C110,20 160,40 165,80 C170,110 150,130 150,160 C150,180 60,185 55,160 C50,135 40,120 40,95 C40,65 45,55 70,40 Z",
     cloud: "M40,120 C20,120 10,95 30,85 C25,55 65,45 80,65 C95,40 145,45 150,75 C180,75 185,115 160,125 C165,150 120,165 95,150 C75,165 40,155 40,120 Z",
     fruit: "M100,30 C150,30 175,70 175,115 C175,160 142,190 100,190 C58,190 25,160 25,115 C25,70 50,30 100,30 Z",
+    // Same silhouette as "blob" - every eye/mouth/brow/shine/shadow/
+    // highlight coordinate below still lands correctly on it unchanged -
+    // but for "human" this whole path is rendered much smaller (see
+    // HEAD_SCALE below) and used as just the HEAD, sitting on top of a
+    // separately drawn, full-size torso+legs. Every other shape in this
+    // record uses this same path as its entire body (no torso/legs at
+    // all), which is exactly why they read as creatures, not people.
+    human: "M100,20 C150,20 180,60 180,110 C180,160 145,190 100,190 C55,190 20,160 20,110 C20,60 50,20 100,20 Z",
+  };
+
+  const isHuman = shape === "human";
+
+  // The whole bodyPath/eyes/mouth/shading system above was designed for
+  // shapes where the path IS the entire creature (head and body fused) -
+  // on a real human silhouette a head that size reads as a bobblehead, not
+  // a person. Scaling that same path down to HEAD_SCALE and re-centering
+  // it at HEAD_CENTER_Y - instead of hand-redrawing every eye/mouth/shine
+  // coordinate for a differently proportioned head - keeps the face
+  // rendering (and its consistency guarantee) identical, while giving
+  // "human" an actual human head-to-body ratio once the torso/legs below
+  // are drawn at the original, unscaled size.
+  const HEAD_SCALE = 0.52;
+  const HEAD_CENTER_Y = 56;
+  const headTransform = isHuman ? `translate(100 ${HEAD_CENTER_Y}) scale(${HEAD_SCALE}) translate(-100 -105)` : undefined;
+
+  const TORSO_PATH = "M64,106 Q100,97 136,106 L128,166 Q100,175 72,166 Z";
+
+  const renderLeg = (side: "left" | "right") => {
+    const hipX = side === "left" ? 78 : 122;
+    const sign = side === "left" ? -1 : 1;
+    // A small idle weight-shift sway, phase-offset from the arms so legs
+    // don't move in obvious lockstep with them.
+    const sway = 3 * Math.sin(frame / 26 + seed * 1.3 + (side === "left" ? 0 : Math.PI));
+    const kneeKick = interaction === "jump" ? 10 * Math.abs(Math.sin(frame / 7 + (side === "left" ? 0 : Math.PI))) : 0;
+    const footX = hipX + sign * (4 + sway * 0.4);
+    const footY = 210 - kneeKick;
+    return (
+      <g key={side}>
+        <path
+          d={`M ${hipX - 10},164 Q ${hipX},160 ${hipX + 10},164 L ${footX + 9},${footY - 6} Q ${footX + 11},${footY + 6} ${footX - 2},${footY + 8} L ${footX - 20},${footY + 8} Q ${footX - 24},${footY - 2} ${footX - 9},${footY - 6} Z`}
+          fill={shade(primary, -15)}
+          stroke={INK}
+          strokeWidth={6}
+          strokeLinejoin="round"
+        />
+      </g>
+    );
   };
 
   const earsOrHorns =
@@ -242,7 +294,7 @@ export const Character: React.FC<CharacterProps> = ({
     <svg
       width={475}
       height={439}
-      viewBox="-30 -20 260 240"
+      viewBox={isHuman ? "-30 -20 260 250" : "-30 -20 260 240"}
       style={{
         opacity: entranceOpacity,
         transform: `perspective(1400px) rotateY(${turnDeg}deg) translateY(${bobY - jumpBounce}px) scale(${entranceScale * breathe}) scaleX(${flip ? -1 : 1}) rotate(${listenLean}deg)`,
@@ -262,44 +314,62 @@ export const Character: React.FC<CharacterProps> = ({
       </defs>
 
       {/* ground-contact shadow so the character reads as standing, not floating */}
-      <ellipse cx="100" cy="206" rx="54" ry="10" fill="#00000022" />
+      <ellipse cx="100" cy={isHuman ? 216 : 206} rx="54" ry="10" fill="#00000022" />
+      {/* Legs, then torso, drawn before the head so the head's bottom edge
+          overlaps the torso's top - the combination that actually makes
+          this read as "a person standing on legs", not a floating ball
+          with sticks attached, per the user's request. Human-only: every
+          other shape skips straight to its single head/body path below. */}
+      {isHuman && (
+        <>
+          {renderLeg("left")}
+          {renderLeg("right")}
+          <path d={TORSO_PATH} fill={shade(primary, -8)} stroke={INK} strokeWidth={6.5} strokeLinejoin="round" />
+        </>
+      )}
       {renderArm("left")}
       {earsOrHorns}
       {/* Flat base color + bold ink outline (the comic look lives in the
           outline weight and the hard-edged shade/highlight patches below,
           not in a smooth gradient - a continuous blend is a painterly
-          technique, not a comic one). */}
-      <path d={bodyPath[shape]} fill={primary} stroke={INK} strokeWidth={7} strokeLinejoin="round" />
-      <g clipPath={`url(#${bodyClipId})`}>
-        {/* one hard-edged shadow patch (light reads as coming from upper
-            right, same story the old gradient told, just as a flat shape
-            instead of a blend) ... */}
-        <ellipse cx="68" cy="158" rx="68" ry="58" fill={shade(primary, -60)} opacity={0.55} />
-        {/* ...with a halftone dot texture over it, the one detail that
-            most specifically says "comic" rather than just "flat cartoon" */}
-        <ellipse cx="68" cy="158" rx="68" ry="58" fill={`url(#${halftoneId})`} opacity={0.5} />
-        {/* one hard-edged highlight patch, same spot-shading logic */}
-        <ellipse cx="138" cy="52" rx="42" ry="32" fill={shade(primary, 60)} opacity={0.4} />
+          technique, not a comic one). For "human" this whole head group is
+          scaled down and re-centered by headTransform (see above) instead
+          of being drawn at full size like every other shape's body. */}
+      <g transform={headTransform}>
+        <path d={bodyPath[shape]} fill={primary} stroke={INK} strokeWidth={7} strokeLinejoin="round" />
+        <g clipPath={`url(#${bodyClipId})`}>
+          {/* one hard-edged shadow patch (light reads as coming from upper
+              right, same story the old gradient told, just as a flat shape
+              instead of a blend) ... */}
+          <ellipse cx="68" cy="158" rx="68" ry="58" fill={shade(primary, -60)} opacity={0.55} />
+          {/* ...with a halftone dot texture over it, the one detail that
+              most specifically says "comic" rather than just "flat cartoon" */}
+          <ellipse cx="68" cy="158" rx="68" ry="58" fill={`url(#${halftoneId})`} opacity={0.5} />
+          {/* one hard-edged highlight patch, same spot-shading logic */}
+          <ellipse cx="138" cy="52" rx="42" ry="32" fill={shade(primary, 60)} opacity={0.4} />
+        </g>
+        {shape === "fruit" && (
+          <ellipse cx="100" cy="190" rx="18" ry="8" fill={secondary} stroke={INK} strokeWidth={3} opacity={0.9} />
+        )}
+        {/* belly / secondary marking - skipped for "human": at head scale
+            this would land as a cheek patch, not a belly, and a human face
+            doesn't need one. */}
+        {!isHuman && <ellipse cx="100" cy="130" rx="38" ry="30" fill={secondary} stroke={INK} strokeWidth={4} />}
+        {/* a crisp white shine shape - flat and hard-edged like printed
+            comic "shine" marks, not a soft translucent glow */}
+        <ellipse cx="132" cy="55" rx="20" ry="11" fill="#FFFFFF" opacity={0.55} transform="rotate(-18 132 55)" />
+        {/* eyes */}
+        <g transform={`translate(0 ${browY})`}>
+          <ellipse cx="78" cy="100" rx="15" ry={(17 + eyeCurve * 0.1) * eyeOpenness} fill="white" stroke={INK} strokeWidth={3} />
+          <ellipse cx="122" cy="100" rx="15" ry={(17 + eyeCurve * 0.1) * eyeOpenness} fill="white" stroke={INK} strokeWidth={3} />
+          <circle cx="79" cy={102 + eyeCurve * 0.2} r={6.5 * eyeOpenness} fill="#1a1a1a" />
+          <circle cx="123" cy={102 + eyeCurve * 0.2} r={6.5 * eyeOpenness} fill="#1a1a1a" />
+          <circle cx="76.5" cy={99.5 + eyeCurve * 0.2} r={2 * eyeOpenness} fill="#FFFFFF" opacity={0.9} />
+          <circle cx="120.5" cy={99.5 + eyeCurve * 0.2} r={2 * eyeOpenness} fill="#FFFFFF" opacity={0.9} />
+        </g>
+        {/* mouth */}
+        <ellipse cx="100" cy={140} rx={16} ry={6 + mouthOpen * 14} fill="#1a1a1a" stroke={INK} strokeWidth={2} opacity={0.95} />
       </g>
-      {shape === "fruit" && (
-        <ellipse cx="100" cy="190" rx="18" ry="8" fill={secondary} stroke={INK} strokeWidth={3} opacity={0.9} />
-      )}
-      {/* belly / secondary marking */}
-      <ellipse cx="100" cy="130" rx="38" ry="30" fill={secondary} stroke={INK} strokeWidth={4} />
-      {/* a crisp white shine shape - flat and hard-edged like printed
-          comic "shine" marks, not a soft translucent glow */}
-      <ellipse cx="132" cy="55" rx="20" ry="11" fill="#FFFFFF" opacity={0.55} transform="rotate(-18 132 55)" />
-      {/* eyes */}
-      <g transform={`translate(0 ${browY})`}>
-        <ellipse cx="78" cy="100" rx="15" ry={(17 + eyeCurve * 0.1) * eyeOpenness} fill="white" stroke={INK} strokeWidth={3} />
-        <ellipse cx="122" cy="100" rx="15" ry={(17 + eyeCurve * 0.1) * eyeOpenness} fill="white" stroke={INK} strokeWidth={3} />
-        <circle cx="79" cy={102 + eyeCurve * 0.2} r={6.5 * eyeOpenness} fill="#1a1a1a" />
-        <circle cx="123" cy={102 + eyeCurve * 0.2} r={6.5 * eyeOpenness} fill="#1a1a1a" />
-        <circle cx="76.5" cy={99.5 + eyeCurve * 0.2} r={2 * eyeOpenness} fill="#FFFFFF" opacity={0.9} />
-        <circle cx="120.5" cy={99.5 + eyeCurve * 0.2} r={2 * eyeOpenness} fill="#FFFFFF" opacity={0.9} />
-      </g>
-      {/* mouth */}
-      <ellipse cx="100" cy={140} rx={16} ry={6 + mouthOpen * 14} fill="#1a1a1a" stroke={INK} strokeWidth={2} opacity={0.95} />
       {renderArm("right")}
     </svg>
   );

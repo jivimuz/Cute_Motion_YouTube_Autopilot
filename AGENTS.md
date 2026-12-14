@@ -38,10 +38,12 @@ fidelity the pipeline doesn't have. Likewise never say a video is "uploaded" or
 3. Run `setup-channel` with those flags. Add `--kids` only if the content is
    genuinely and entirely for children — this flag maps straight to YouTube's
    "Made for Kids" setting.
-4. Design 2-5 ORIGINAL NON-HUMAN main characters (ABSOLUTE RULE — never a
-   human protagonist). For each: a unique name, a `--shape` from
-   `blob|bunny|dino|cloud|fruit` (the only shapes the renderer currently draws
-   — pick the closest fit, e.g. a "cloud creature" -> `cloud`, a "baby dragon"
+4. Design 2-5 ORIGINAL main characters. For each: a unique name, a `--shape`
+   from `human|blob|bunny|dino|cloud|fruit` (the only shapes the renderer
+   currently draws — `human` is a simple cartoon person standing on legs and
+   is the right default for a story/mystery/documentary-style channel like
+   this one's; the creature shapes are for a kids/fantasy channel instead —
+   pick the closest fit, e.g. a "cloud creature" -> `cloud`, a "baby dragon"
    -> `dino`), `--primary`/`--secondary` hex colors, a one-line
    `--personality`, an edge-tts `--voice` (pick a real voice id for the
    channel's language/country, e.g. `id-ID-ArdiNeural`, `en-US-AnaNeural`), and
@@ -56,21 +58,47 @@ fidelity the pipeline doesn't have. Likewise never say a video is "uploaded" or
 Run `recent-topics --limit 50` first and never repeat a topic already in that
 list.
 
-1. **Pick a topic and write the story yourself** using only the channel's
-   existing characters (add a new one with `add-character` only if the story
-   truly needs it). Before settling on a topic, if a web search tool is
-   available, spend one search checking what's *currently* a popular
-   curiosity/"why does X happen" question or kids-science angle (search
-   something like "<niche> trending youtube shorts topics <current month/
-   year>") — picking a topic people are already actively curious about and
-   searching for is a real, legitimate discoverability lever, unlike
-   clickbait. Never let a trending search bend the story into something
-   outside the channel's niche, age range, or the non-human-characters rule
-   just because it's popular — an on-trend angle only helps if it's also a
-   genuine fit. If no search tool is available, or nothing relevant turns up,
-   just pick a strong evergreen curiosity topic as usual. Keep language
-   simple and age-appropriate; avoid repeating
-   the same plot shape episode after episode. Vary the scene *structure*
+1. **Pick a topic from whatever is currently high-demand, across any niche
+   that fits "Cerita atau Fakta" - not narrowly limited to one subject.**
+   This channel's identity is delivering something as a story *or* a
+   verified fact, not a fixed single topic area, so the topic pool is
+   broad: mystery/urban-legend stories (the channel's original format),
+   but equally real, trending curiosities and practical fakta/tips content
+   - science, history, psychology, true crime, technology, and yes, topics
+   about YouTube/content-creation itself (e.g. "Kenapa akun YouTube bisa
+   kena demonetize?", "Cara menghindari demonetize video AI") are all valid
+   categories when they're genuinely high search-demand right now. If a web
+   search tool is available, spend one search checking what's *currently*
+   high-demand/trending across these categories (search something like
+   "topik trending youtube shorts indonesia <kategori> <current month/
+   year>", or for a creator-economy topic, search the actual current
+   demonetization/algorithm news) — picking a topic people are already
+   actively searching for is a real, legitimate discoverability lever,
+   unlike clickbait. If no search tool is available, or nothing relevant
+   turns up, pick a strong evergreen curiosity/fakta topic instead.
+
+   **The structure adapts to what kind of topic it is** (this is the
+   "adaptive creative director" idea from `src/render/genre.ts` applied to
+   the script itself, not just the color grade):
+   - A mystery/urban-legend/true-story topic uses the existing structure:
+     hook -> unresolved mystery beats (dialogue + drawn `"cutaway"` evidence
+     shots) -> a fact-or-legend reveal near the end.
+   - A straightforward informational/tips topic (how something works, a
+     practical warning, a "here's what actually happens" explainer) doesn't
+     need an invented mystery plot bolted onto it - use a simpler hook ->
+     explain the real mechanism/facts, one clear point per scene -> 2-4
+     concrete actionable tips or takeaways -> a CTA structure instead. It's
+     still delivered through the channel's host character(s) with the same
+     comic visual style, hook discipline, and SEO/thumbnail rules - it just
+     doesn't force a fictional mystery narrative where there isn't one.
+   Never force either structure onto a topic that doesn't fit it - a forced
+   "mystery" framing around a plain how-to topic reads as padding, and a
+   flat explainer tone on a genuine urban-legend story wastes the hook.
+
+   **Write using the channel's existing characters** as hosts/narrators
+   (add a new one with `add-character` only if the content truly needs it).
+   Avoid repeating the same plot/explainer shape episode after episode.
+   Vary the scene *structure*
    itself, not just the topic: don't write every scene as "character A says a
    line, character B replies" — alternate with a scene that's mostly one
    character reacting physically to something, a scene where characters
@@ -141,6 +169,26 @@ list.
    `"curious"`, not `"neutral"`. Never let the hook misrepresent what actually
    happens later in the story (that's a thumbnail/title problem too — see
    step 5).
+
+   **Never open with "Tunggu dulu..." (or any fixed phrase) again and
+   again.** If you've opened recent scripts this way, that's a crutch, not a
+   hook - it reads as the same video every time and stops grabbing anyone's
+   attention. Before writing scene 1's first line, check it isn't a repeat of
+   a recent opener (same first word, same "Tunggu/Coba bayangkan/Pernah
+   gak..." template) and pick a *different* one of the four patterns above
+   each time. Concretely vary the opening word/construction itself - some
+   openers to rotate through, not to lean on any single one of either:
+   - Straight into the event: "Jam ini berhenti sepuluh tahun lalu." (no
+     framing device at all, just the fact, present tense)
+   - A number/stat/timestamp: "Jam tiga pagi. Lampu ini menyala sendiri."
+   - Someone else's line, not the narrator's: open on a character's shocked
+     reaction line instead of narration.
+   - A flat, ominous statement: "Tidak ada yang percaya cerita ini. Sampai
+     malam itu."
+   - A direct address that isn't "tunggu": "Kalau kamu dengar ini, itu
+     artinya sudah terlambat."
+   Treat "tunggu dulu" as reserved for the rare moment it's genuinely the
+   strongest fit, not a default.
 4. **Write the script as JSON** matching this shape and save it to
    `data/scripts/<slug>.json`:
    ```json
@@ -152,6 +200,8 @@ list.
          "cameraMovement": "one of: zoom in, zoom out, pan left, pan right, none",
          "lighting": "one of: soft, golden, night, bright, stormy (picks the background gradient)",
          "interaction": "optional: point|together|jump - a physical beat for this scene, see below",
+         "shotType": "optional: dialogue (default) or cutaway - a full-bleed 'evidence' shot, see below",
+         "realPhotoQuery": "optional, cutaway scenes only, for stating a verified real fact (not story evidence): English search phrase for a real no-license photo, see below",
          "lines": [
            { "speaker": "narrator", "text": "..." },
            { "speaker": "BIMO", "text": "...", "expression": "happy|curious|surprised|neutral" }
@@ -184,6 +234,121 @@ list.
    than one with none, and far better than one where every single scene has
    one.
 
+   **Use `"shotType": "cutaway"` liberally - this is what fixes "poor
+   footage, boring to watch".** Every `"dialogue"` scene (the default) is
+   the same composition: two characters standing in front of a backdrop.
+   However good the camera work, a video made of nothing but that
+   composition reads as a slideshow of talking heads, not rich footage -
+   compare any real mystery/documentary-style video (e.g. varied
+   photos/maps/objects/locations cut between the narration) to see the gap.
+   A `"cutaway"` scene instead renders a full-bleed "evidence" shot - an old
+   photo, a newspaper clipping, a handwritten note/diary page, a map, a
+   clock, a phone/radio, a crowd of witnesses, an abandoned house, a forest
+   path, a mirror, or (if nothing specific fits) a generic atmospheric
+   spotlight shot - picked automatically from the scene's environment/
+   background/dialogue text (see
+   `src/render/remotion/illustrations/cutaway-keywords.ts` for the exact
+   keywords each kind matches; phrase the scene's text to hit one when a
+   specific kind fits better than the generic fallback). A cutaway scene
+   still has `"lines"` (almost always a `"narrator"` line - the voice-over
+   talking *over* the shot, not a character inside it) and still shows
+   captions; it just has no character in front.
+   - **Required ratio**: roughly **1 cutaway scene for every 4-5 scenes**
+     (about 20%+ of the whole script), and never more than **3 dialogue
+     scenes in a row** without a cutaway breaking them up. `save-script` and
+     `produce` print an "Illustration coverage" report (see below) that
+     checks exactly this and warns if it's too low or too clumped - read it
+     and add/move cutaways before producing if it warns.
+   - Reach for a cutaway at the moments a real investigative story would
+     actually cut to the evidence: when a line describes something being
+     found/seen/discovered, when the narrator references a specific place/
+     object/document, or right after a hook/reveal line, to let it land on
+     something other than a character's face.
+   - Don't overdo it either - a cutaway has no character reacting, so a
+     script that's cutaway-heavy loses the characters' presence. The
+     dialogue scenes (with their character interaction/expression beats) are
+     still the emotional core; cutaways punctuate them, they don't replace
+     them.
+
+   **Use `"realPhotoQuery"` ONLY when the line is stating a real, verifiable
+   fact - never for the in-story mystery/legend "evidence" beats.** This
+   channel's whole format is "cerita atau fakta" (story or fact) - the
+   drawn cutaway kinds (old photo/newspaper/handwritten note/map/clock/etc.)
+   are what sell the *story's* invented evidence, and they must stay drawn
+   so the audience doesn't mistake a fictionalized prop for something real.
+   A real photo is for the opposite moment: when the narration states
+   something that is actually, literally true and checkable - a real place,
+   animal, species, landmark, or recorded historical fact (e.g. "Air Terjun
+   Niagara benar-benar membeku sebagian tiap musim dingin" paired with a
+   real photo of Niagara Falls in winter) - most often in the closing
+   fact-or-legend reveal, or wherever the script explicitly confirms a
+   verified detail rather than advancing the invented plot. If a scene is
+   still part of the unresolved mystery/legend, leave it as a drawn
+   cutaway even if it depicts something concrete (a photo, a note, a
+   place) - "real-looking" prop vs. "this is really true" are different
+   jobs and must not blur together.
+   When it does apply, set `"realPhotoQuery"` to a short **English** search
+   phrase (e.g. `"niagara falls winter frozen"`) on a `"cutaway"` scene.
+   `produce` then searches Openverse (api.openverse.org - a free, keyless
+   search over CC0/Public-Domain-only media, genuinely no license
+   restriction, not just attribution-free) and downloads the first usable
+   match before rendering (`src/render/stockPhoto.ts`); if nothing suitable
+   turns up it silently falls back to the drawn illustration, so this never
+   breaks a render. Read `produce`'s "STEP 6b" output to see whether a real
+   photo was actually found for each query you set - don't assume it
+   always is. Most scripts will use this rarely (one or two facts per
+   video at most) - it is not a general substitute for the drawn kinds.
+
+   **Visual direction adapts to the channel's niche automatically - no
+   per-script setting needed.** `src/render/genre.ts` maps the channel's
+   free-text `niche` (set once in `setup-channel`) to one of a fixed set of
+   genre presets (horror/mystery, documentary, education, comedy, drama,
+   business, default) that nudge color grading (contrast/saturation),
+   vignette/grain strength, and camera pacing (drift speed, how long a
+   climactic shot lingers) - a horror/mystery channel reads moodier and
+   slower, a comedy channel reads brighter and snappier, purely from these
+   parameters. This is still the same code-drawn SVG renderer for every
+   genre (no photorealistic/3D/anime rendering - this pipeline draws
+   everything itself, see the note at the top of this file); "adapts to
+   theme" here means these parameters and the script-writing choices below
+   change, not the rendering technique. Add a new genre by editing
+   `GENRE_KEYWORDS`/`PRESETS` in `genre.ts` if an upcoming channel's niche
+   doesn't fit an existing one well.
+
+   **Self-QA checklist before saving the script.** Before running
+   `save-script`, re-read the script you just wrote against this list - it's
+   the same kind of pass a senior editor would do, done by you since there's
+   no separate review step:
+   - Does the opening hook (scene 1) actually grab attention in the first
+     2-4 seconds, per the hook patterns above?
+   - Is there at least one `"shotType": "cutaway"` roughly every 4-5 scenes,
+     and never more than 3 dialogue scenes in a row (see above)?
+   - Does `cameraMovement` and `lighting` actually vary across the script,
+     rather than the same value repeated scene after scene?
+   - Are 2-4 `"interaction"` beats spread across the script (for a 6+ scene
+     script), not zero and not on every scene?
+   - Does every scene exist because it adds something (a new fact, a turn,
+     a reveal) - no filler scenes that just restate the previous one?
+   - Does the title/thumbnail caption accurately represent what the video
+     actually delivers (never a promise it doesn't pay off)?
+   If something's off, fix the script now rather than saving it and relying
+   on the automated checks below to catch it - they're a safety net for what
+   this pass misses, not a substitute for it. `save-script`/`produce` run
+   three such automated checks right after saving (read and act on all
+   three, not just the first that appears):
+   - **Illustration coverage** - cutaway ratio/spacing and topic-diagram
+     coverage (details above).
+   - **Location flow check** - whether backdrop changes read as a planned
+     flow or random jumping.
+   - **Scene variety/pacing check** - repeated camera movement/lighting
+     runs and whether any interaction beats exist at all
+     (`src/render/sceneVarietyCheck.ts`).
+   None of these three guarantee good pacing or storytelling on their own -
+   they catch the specific, mechanical repetition each one is named for.
+   Treat a clean report as "no obvious mechanical problem found", not as
+   "this script is good" - your own self-QA pass above is what actually
+   judges that.
+
    **Orientation and target length.** `--type` fully controls both,
    automatically — nothing else to set:
    - `short` renders **portrait** (1080x1920) for upload as a YouTube Short.
@@ -213,17 +378,17 @@ list.
 
    **Illustration coverage check.** Both `save-script` and `produce` (and so
    `publish`) print an "Illustration coverage" report right after the script
-   is saved, listing each scene's matched backdrop (`scenery=`) and topic
-   diagram (`illustration=`, from
-   `src/render/remotion/illustrations/concept-keywords.ts`). A scene always
-   gets a real furnished backdrop, but `illustration=none` means that scene
-   shows no topic-specific diagram at all — this is exactly how a prior video
-   about cats shipped with no illustration (no concept keyword covered the
-   topic). Read this report before producing: if the episode's main subject
-   has no covered concept, either rephrase the environment/dialogue to hit an
-   existing keyword if it's a true fit, or add a new concept illustration
-   (diagram component + keywords) for that topic rather than shipping an
-   episode whose main subject is never actually illustrated.
+   is saved. It now leads with the **footage-variety** signal that matters
+   most: the cutaway ratio and whether any run of dialogue scenes is too
+   long (see the required ratio above) - a warning here means the episode
+   will read as mostly talking heads and needs more/better-spaced
+   `"shotType": "cutaway"` scenes before producing. Underneath that, it
+   still lists each scene's matched backdrop (`scenery=`) and topic diagram
+   (`illustration=`, from
+   `src/render/remotion/illustrations/concept-keywords.ts` - a small
+   overlay diagram for concrete science/explainer topics, separate from
+   cutaway shots and mostly relevant to that kind of episode, not a mystery/
+   story one). Read the whole report before producing.
 5. **Generate 3-5 candidate viral titles, then a thumbnail caption, before
    saving anything.** This is the "viral generator" step — do it explicitly,
    don't skip straight to a generic title. For each candidate, apply one

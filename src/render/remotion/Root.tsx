@@ -24,6 +24,7 @@ const episodeSchema = z.object({
   timeline: z.any(),
   characters: z.any(),
   contentType: z.any(),
+  niche: z.any(),
 });
 
 const thumbnailSchema = z.object({

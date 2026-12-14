@@ -1,0 +1,139 @@
+// Pure text -> genre-preset matching, no React/Remotion imports, so it can
+// be reused by the renderer (Scene.tsx) and by any future Node-side check.
+//
+// This is the "adaptive creative director" layer: a channel's free-text
+// `niche`/`visual_identity` (set once in `setup-channel`) is mapped to one
+// fixed genre preset that nudges color grading, vignette/grain intensity,
+// camera drift speed, and how much a "cutaway" shot should lean static
+// vs. snappy. Everything still renders through the same code-drawn SVG
+// system (Background/Character/Cutaway) - this never switches rendering
+// technique, only its parameters, so a horror channel and a comedy channel
+// visibly feel different without needing per-genre renderer forks.
+
+export type GenreKey = "horrorMystery" | "documentary" | "education" | "comedy" | "drama" | "business" | "default";
+
+export interface GenrePreset {
+  key: GenreKey;
+  label: string;
+  /** CSS filter values applied to the whole frame. */
+  contrast: number;
+  saturate: number;
+  /** 0..1, how dark the edge vignette gets at its strongest. */
+  vignetteIntensity: number;
+  /** 0..1, film-grain overlay opacity. */
+  grainOpacity: number;
+  /** Multiplies every camera drift/zoom/pan amount (Scene.tsx's
+   * `intensity`) - under 1 reads as slower/more deliberate, over 1 as
+   * snappier/more energetic. */
+  cameraSpeedMul: number;
+  /** Multiplies how long a climactic shot holds near the end of its move
+   * (Scene.tsx's holdProgress) - a higher value lingers longer, which
+   * reads as "dread/suspense" for horror and "comedic beat" for comedy;
+   * documentary/education mostly skip this (lower value, moves on). */
+  holdMul: number;
+}
+
+const PRESETS: Record<GenreKey, GenrePreset> = {
+  horrorMystery: {
+    key: "horrorMystery",
+    label: "Horror / Mystery / Urban Legend",
+    contrast: 1.14,
+    saturate: 0.92,
+    vignetteIntensity: 0.55,
+    grainOpacity: 0.07,
+    cameraSpeedMul: 0.85,
+    holdMul: 1.3,
+  },
+  documentary: {
+    key: "documentary",
+    label: "Documentary / True Story",
+    contrast: 1.05,
+    saturate: 0.96,
+    vignetteIntensity: 0.3,
+    grainOpacity: 0.05,
+    cameraSpeedMul: 0.8,
+    holdMul: 1.0,
+  },
+  education: {
+    key: "education",
+    label: "Education / Explainer",
+    contrast: 1.0,
+    saturate: 1.08,
+    vignetteIntensity: 0.12,
+    grainOpacity: 0.0,
+    cameraSpeedMul: 0.9,
+    holdMul: 0.8,
+  },
+  comedy: {
+    key: "comedy",
+    label: "Comedy",
+    contrast: 1.1,
+    saturate: 1.28,
+    vignetteIntensity: 0.18,
+    grainOpacity: 0.0,
+    cameraSpeedMul: 1.35,
+    holdMul: 0.6,
+  },
+  drama: {
+    key: "drama",
+    label: "Drama / Emotional Story",
+    contrast: 1.06,
+    saturate: 0.98,
+    vignetteIntensity: 0.4,
+    grainOpacity: 0.04,
+    cameraSpeedMul: 0.85,
+    holdMul: 1.2,
+  },
+  business: {
+    key: "business",
+    label: "Business / Product",
+    contrast: 1.02,
+    saturate: 1.02,
+    vignetteIntensity: 0.1,
+    grainOpacity: 0.0,
+    cameraSpeedMul: 1.0,
+    holdMul: 0.7,
+  },
+  default: {
+    key: "default",
+    label: "Default",
+    contrast: 1.08,
+    saturate: 1.14,
+    vignetteIntensity: 0.4,
+    grainOpacity: 0.045,
+    cameraSpeedMul: 1.0,
+    holdMul: 1.0,
+  },
+};
+
+const GENRE_KEYWORDS: Record<Exclude<GenreKey, "default">, string[]> = {
+  horrorMystery: [
+    "horor", "horror", "misteri", "mystery", "urban legend", "legenda", "angker", "hantu", "paranormal",
+    "fakta atau cerita", "cerita atau fakta", "creepy", "seram", "menyeramkan",
+  ],
+  documentary: ["dokumenter", "documentary", "true story", "kisah nyata", "investigasi", "investigative"],
+  education: ["edukasi", "education", "explainer", "sains", "science", "belajar", "tutorial", "how to", "fakta unik"],
+  comedy: ["komedi", "comedy", "lucu", "funny", "humor", "parodi"],
+  drama: ["drama", "emosional", "emotional", "kisah sedih", "romance", "percintaan"],
+  business: ["bisnis", "business", "produk", "product", "marketing", "startup", "finansial", "finance"],
+};
+
+function hasKeyword(lowerText: string, keyword: string): boolean {
+  return lowerText.includes(keyword.toLowerCase());
+}
+
+export function detectGenre(niche: string | undefined): GenreKey {
+  const lower = (niche ?? "").toLowerCase();
+  for (const [genre, keywords] of Object.entries(GENRE_KEYWORDS) as [Exclude<GenreKey, "default">, string[]][]) {
+    if (keywords.some((k) => hasKeyword(lower, k))) return genre;
+  }
+  return "default";
+}
+
+export function pickGenre(niche: string | undefined): GenrePreset {
+  return PRESETS[detectGenre(niche)];
+}
+
+export function allGenres(): GenrePreset[] {
+  return Object.values(PRESETS);
+}

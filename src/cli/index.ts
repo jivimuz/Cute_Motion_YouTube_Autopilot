@@ -24,6 +24,8 @@ import { muxFinal } from "../render/mux.js";
 import { runComplianceCheck } from "../policy/check.js";
 import { runIllustrationCheck } from "../render/illustrationCheck.js";
 import { runLocationFlowCheck } from "../render/locationFlowCheck.js";
+import { runSceneVarietyCheck } from "../render/sceneVarietyCheck.js";
+import { fetchStockPhoto } from "../render/stockPhoto.js";
 import { runDurationCheck } from "../render/durationCheck.js";
 import { runDeviceAuthFlow, hasStoredToken } from "../youtube/auth.js";
 import { uploadVideo } from "../youtube/upload.js";
@@ -84,7 +86,7 @@ program
 program
   .command("add-character")
   .requiredOption("--name <name>", "unique character name")
-  .requiredOption("--shape <shape>", "blob|bunny|dino|cloud|fruit")
+  .requiredOption("--shape <shape>", "human|blob|bunny|dino|cloud|fruit")
   .requiredOption("--primary <hex>", "primary color, e.g. #4C8BF5")
   .requiredOption("--secondary <hex>", "secondary color, e.g. #FFD166")
   .requiredOption("--personality <text>", "personality summary")
@@ -169,6 +171,10 @@ program
     const locationFlowCheck = runLocationFlowCheck(script);
     console.log(`\nLocation flow check: ${locationFlowCheck.status}`);
     locationFlowCheck.notes.forEach((n) => console.log(`  ${n}`));
+
+    const sceneVarietyCheck = runSceneVarietyCheck(script);
+    console.log(`\nScene variety/pacing check: ${sceneVarietyCheck.status}`);
+    sceneVarietyCheck.notes.forEach((n) => console.log(`  ${n}`));
 
     console.log(JSON.stringify(getContent(content.content_id), null, 2));
   });
@@ -255,6 +261,10 @@ async function runProduce(contentId: string, opts: ProduceOptions) {
   console.log(`Location flow check: ${locationFlowCheck.status}`);
   locationFlowCheck.notes.forEach((n) => console.log(`  ${n}`));
 
+  const sceneVarietyCheck = runSceneVarietyCheck(script);
+  console.log(`Scene variety/pacing check: ${sceneVarietyCheck.status}`);
+  sceneVarietyCheck.notes.forEach((n) => console.log(`  ${n}`));
+
   const outDir = path.resolve(opts.dataDir, "render", content.content_id);
   fs.mkdirSync(outDir, { recursive: true });
 
@@ -268,10 +278,25 @@ async function runProduce(contentId: string, opts: ProduceOptions) {
   console.log(`Duration check (${content.content_type}): ${durationCheck.status}`);
   durationCheck.notes.forEach((n) => console.log(`  ${n}`));
 
+  const photoScenes = timeline.scenes.filter((s) => s.shotType === "cutaway" && s.realPhotoQuery);
+  if (photoScenes.length > 0) {
+    console.log("STEP 6b - fetching real reference photos (free, no-license-required, via Openverse)...");
+    const publicDir = path.resolve(process.cwd(), "public");
+    for (const scene of photoScenes) {
+      const result = await fetchStockPhoto(scene.realPhotoQuery!, publicDir, `${content.content_id}-${scene.sceneNumber}`);
+      if (result) {
+        scene.stockPhotoFile = result.publicPath;
+        console.log(`  scene ${scene.sceneNumber}: real photo for "${scene.realPhotoQuery}" (${result.credit ?? "public domain"})`);
+      } else {
+        console.log(`  scene ${scene.sceneNumber}: no free/no-license photo found for "${scene.realPhotoQuery}" - using drawn illustration instead`);
+      }
+    }
+  }
+
   console.log("STEP 5/6 - rendering animation...");
   const characters = loadCharacterVisuals(channel.channel_id);
   const silentVideo = path.join(outDir, "video_silent.mp4");
-  await renderSilentVideo(timeline, characters, silentVideo, content.content_type);
+  await renderSilentVideo(timeline, characters, silentVideo, content.content_type, channel.niche);
   updateContent(content.content_id, { production_status: "rendered" });
   console.log(`  silent render done: ${silentVideo}`);
 
@@ -304,7 +329,7 @@ async function runProduce(contentId: string, opts: ProduceOptions) {
     console.log(`  viral thumbnail (featuring ${charName}): ${thumbnail}`);
   } else {
     const midpointMs = script.scenes.length > 1 ? timeline.scenes[Math.floor(timeline.scenes.length / 2)].startMs + 200 : 200;
-    await renderThumbnail(timeline, characters, midpointMs, thumbnail, content.content_type);
+    await renderThumbnail(timeline, characters, midpointMs, thumbnail, content.content_type, channel.niche);
     console.log(`  plain mid-scene thumbnail (pass --thumbnail-text for a CTR-oriented one): ${thumbnail}`);
   }
 
@@ -319,6 +344,7 @@ async function runProduce(contentId: string, opts: ProduceOptions) {
     durationSeconds: Math.round(timeline.totalDurationMs / 1000),
     complianceStatus: compliance.status,
     illustrationCoverage: illustrationCheck.status,
+    sceneVarietyCheck: sceneVarietyCheck.status,
     locationFlowCheck: locationFlowCheck.status,
     durationCheck: durationCheck.status,
   };

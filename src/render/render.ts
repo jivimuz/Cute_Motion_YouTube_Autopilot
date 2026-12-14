@@ -8,12 +8,18 @@ import type { ThumbnailProps } from "./remotion/Thumbnail.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ENTRY = path.resolve(__dirname, "remotion/index.ts");
+// Repo-root `public/` - where stockPhoto.ts drops freely-licensed photos it
+// fetches at produce time, before this bundle serves them to Remotion's
+// `staticFile()`. Must match the `publicDir` the CLI writes into
+// (src/cli/index.ts's `path.resolve(process.cwd(), "public")`), which only
+// holds when the CLI is run from the repo root, as AGENTS.md requires.
+const PUBLIC_DIR = path.resolve(__dirname, "../../public");
 
 let cachedServeUrl: string | null = null;
 
 async function getServeUrl(): Promise<string> {
   if (cachedServeUrl) return cachedServeUrl;
-  cachedServeUrl = await bundle({ entryPoint: ENTRY });
+  cachedServeUrl = await bundle({ entryPoint: ENTRY, publicDir: PUBLIC_DIR });
   return cachedServeUrl;
 }
 
@@ -26,10 +32,11 @@ export async function renderSilentVideo(
   timeline: Timeline,
   characters: Record<string, CharacterVisual>,
   outFile: string,
-  contentType?: "landscape" | "short"
+  contentType?: "landscape" | "short",
+  niche?: string
 ): Promise<string> {
   const serveUrl = await getServeUrl();
-  const inputProps = { timeline, characters, contentType };
+  const inputProps = { timeline, characters, contentType, niche };
 
   const composition = await selectComposition({
     serveUrl,
@@ -91,10 +98,11 @@ export async function renderThumbnail(
   characters: Record<string, CharacterVisual>,
   atMs: number,
   outFile: string,
-  contentType?: "landscape" | "short"
+  contentType?: "landscape" | "short",
+  niche?: string
 ): Promise<string> {
   const serveUrl = await getServeUrl();
-  const inputProps = { timeline, characters, contentType };
+  const inputProps = { timeline, characters, contentType, niche };
 
   const composition = await selectComposition({
     serveUrl,

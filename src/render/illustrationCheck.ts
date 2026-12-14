@@ -1,12 +1,23 @@
 import type { Script } from "../tts/voiceover.js";
 import { pickScenery, type SceneryKind } from "./remotion/scenery-keywords.js";
 import { pickConcept, type ConceptKind } from "./remotion/illustrations/concept-keywords.js";
+import { pickCutaway, type CutawayKind } from "./remotion/illustrations/cutaway-keywords.js";
 
 export interface SceneIllustrationReport {
   sceneNumber: number;
   scenery: SceneryKind;
   concept: ConceptKind;
+  shotType: "dialogue" | "cutaway";
+  cutaway?: CutawayKind;
 }
+
+// A script that is ALL dialogue scenes (two characters standing in front of
+// a backdrop, forever) is the exact "poor footage, nothing but talking"
+// complaint this check exists to catch - regardless of whether any concept
+// diagram matched. A healthy episode spaces real cutaway ("evidence") shots
+// through its runtime instead of front- or back-loading them.
+const MIN_CUTAWAY_RATIO = 0.2;
+const MAX_CONSECUTIVE_DIALOGUE = 3;
 
 export interface IllustrationCheckResult {
   status: "ok" | "warning";
@@ -31,36 +42,72 @@ function sceneText(scene: Script["scenes"][number]): string {
  * screen, not a guarantee of policy compliance.
  */
 export function runIllustrationCheck(script: Script): IllustrationCheckResult {
-  const scenes: SceneIllustrationReport[] = script.scenes.map((scene) => ({
-    sceneNumber: scene.sceneNumber,
-    scenery: pickScenery(sceneText(scene)),
-    concept: pickConcept(sceneText(scene)),
-  }));
+  const scenes: SceneIllustrationReport[] = script.scenes.map((scene) => {
+    const shotType = scene.shotType === "cutaway" ? "cutaway" : "dialogue";
+    return {
+      sceneNumber: scene.sceneNumber,
+      scenery: pickScenery(sceneText(scene)),
+      concept: pickConcept(sceneText(scene)),
+      shotType,
+      cutaway: shotType === "cutaway" ? pickCutaway(sceneText(scene)) : undefined,
+    };
+  });
 
   const notes: string[] = [];
-  const uncovered = scenes.filter((s) => s.concept === "none");
-  const coveredCount = scenes.length - uncovered.length;
+  let warn = false;
 
-  if (coveredCount === 0) {
+  const cutawayCount = scenes.filter((s) => s.shotType === "cutaway").length;
+  const cutawayRatio = scenes.length > 0 ? cutawayCount / scenes.length : 0;
+  if (cutawayCount === 0) {
+    warn = true;
     notes.push(
-      "No scene matched any known topic illustration - the whole episode will render with only a generic backdrop " +
-        "and character acting, no concept/topic diagram. If the episode's main subject isn't covered yet (check " +
-        "the keyword lists in src/render/remotion/illustrations/concept-keywords.ts), either phrase the environment/" +
-        "dialogue using a recognized keyword, or add a new illustration for this topic before shipping."
+      "0 cutaway scenes - every single scene is the same two-characters-standing-in-front-of-a-backdrop shot for " +
+        "the whole runtime. This is exactly the 'poor footage, boring to watch' problem: set \"shotType\": \"cutaway\" " +
+        "on roughly 1 in 4-5 scenes (a photo/newspaper/map/clock/etc. full-bleed shot - see AGENTS.md) before shipping."
     );
-  } else if (uncovered.length > 0) {
+  } else if (cutawayRatio < MIN_CUTAWAY_RATIO) {
+    warn = true;
     notes.push(
-      `${uncovered.length}/${scenes.length} scene(s) have no matching topic illustration: scene(s) ` +
-        uncovered.map((s) => s.sceneNumber).join(", ") +
-        ". These scenes will show only the backdrop and characters, with no concept/topic diagram overlay."
+      `Only ${cutawayCount}/${scenes.length} scene(s) (${Math.round(cutawayRatio * 100)}%) are cutaway shots - below ` +
+        `the recommended ~${Math.round(MIN_CUTAWAY_RATIO * 100)}% minimum. Add a few more "shotType": "cutaway" scenes ` +
+        "so the episode doesn't read as mostly talking heads."
     );
-  } else {
-    notes.push("Every scene matched a known topic illustration.");
   }
+
+  let consecutiveDialogue = 0;
+  const longDialogueRuns: number[] = [];
+  for (const s of scenes) {
+    if (s.shotType === "dialogue") {
+      consecutiveDialogue++;
+      if (consecutiveDialogue === MAX_CONSECUTIVE_DIALOGUE + 1) longDialogueRuns.push(s.sceneNumber);
+    } else {
+      consecutiveDialogue = 0;
+    }
+  }
+  if (longDialogueRuns.length > 0) {
+    warn = true;
+    notes.push(
+      `More than ${MAX_CONSECUTIVE_DIALOGUE} dialogue scenes in a row ending at scene(s) ${longDialogueRuns.join(", ")} - ` +
+        "break up long dialogue runs with a cutaway shot so the visual pacing doesn't go stale."
+    );
+  }
+
+  const uncovered = scenes.filter((s) => s.shotType === "dialogue" && s.concept === "none");
+  if (uncovered.length > 0 && uncovered.length < scenes.length) {
+    notes.push(
+      `${uncovered.length} dialogue scene(s) have no matching topic diagram overlay (scene(s) ` +
+        uncovered.map((s) => s.sceneNumber).join(", ") +
+        ") - usually fine for a story-driven episode; only worth addressing if the topic is a concrete, explainable concept."
+    );
+  }
+
+  if (!warn) notes.unshift("Footage variety looks healthy: cutaway shots are present and reasonably spaced.");
 
   for (const s of scenes) {
-    notes.push(`  scene ${s.sceneNumber}: scenery=${s.scenery}, illustration=${s.concept}`);
+    notes.push(
+      `  scene ${s.sceneNumber}: shotType=${s.shotType}${s.cutaway ? ` (${s.cutaway})` : ""}, scenery=${s.scenery}, illustration=${s.concept}`
+    );
   }
 
-  return { status: uncovered.length > 0 ? "warning" : "ok", notes, scenes };
+  return { status: warn ? "warning" : "ok", notes, scenes };
 }

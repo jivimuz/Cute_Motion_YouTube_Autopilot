@@ -31,6 +31,25 @@ export interface ScriptScene {
    * speaker bounces with extra energy). See AGENTS.md's script-writing
    * guidance for when to use each. */
   interaction?: "point" | "together" | "jump";
+  /** "dialogue" (default) is the normal characters-talking shot. "cutaway"
+   * replaces the character row entirely with a full-bleed illustrated shot
+   * of an object/document/place/detail the narration is describing (an old
+   * photo, a newspaper clipping, a map, a crime-scene-style detail, a
+   * clock, ...) - this is what gives an episode varied "footage" instead
+   * of the same two characters standing in front of a backdrop for its
+   * entire runtime. See AGENTS.md's script-writing guidance for the
+   * required ratio/spacing of cutaway scenes. */
+  shotType?: "dialogue" | "cutaway";
+  /** Only meaningful on a "cutaway" scene whose line states a real,
+   * verifiable fact - NOT the in-story mystery/legend "evidence" beats,
+   * which must stay as drawn illustrations. A short English search query
+   * (e.g. "niagara falls winter frozen") for a REAL free-to-use,
+   * no-license photo to show instead of a drawn illustration. The
+   * pipeline searches a public-domain/CC0 image source before rendering
+   * and falls back to the drawn illustration automatically if nothing
+   * suitable is found - never assume this always succeeds. See
+   * `src/render/stockPhoto.ts`. */
+  realPhotoQuery?: string;
   lines: ScriptLine[];
 }
 
@@ -57,6 +76,13 @@ export interface TimelineScene {
   background?: string;
   soundEffects?: string[];
   interaction?: "point" | "together" | "jump";
+  shotType?: "dialogue" | "cutaway";
+  realPhotoQuery?: string;
+  /** Resolved by `produce` (see src/render/stockPhoto.ts) right before
+   * rendering - a public/-relative path (for Remotion's `staticFile`) to a
+   * downloaded free/no-license photo, or left unset if none was found or
+   * `realPhotoQuery` wasn't set. Never set this by hand. */
+  stockPhotoFile?: string;
   startMs: number;
   endMs: number;
   lines: TimelineLine[];
@@ -186,6 +212,8 @@ export async function buildVoiceover(
       background: scene.background,
       soundEffects: scene.soundEffects,
       interaction: scene.interaction,
+      shotType: scene.shotType,
+      realPhotoQuery: scene.realPhotoQuery,
       startMs: sceneStart,
       endMs: cursorMs,
       lines: timelineLines,

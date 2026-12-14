@@ -1,8 +1,10 @@
 import React from "react";
-import { AbsoluteFill, Easing, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, Easing, Img, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { Character, type CharacterShape, type Expression } from "./characters/Character";
 import { SceneBackground, pickSkyGradient } from "./Background";
 import { pickConcept, ConceptIllustration } from "./illustrations/Concept";
+import { pickCutaway, CutawayIllustration } from "./illustrations/Cutaway";
+import { pickGenre } from "../genre";
 import type { TimelineScene } from "../../tts/voiceover.js";
 
 export interface CharacterVisual {
@@ -17,6 +19,9 @@ interface SceneProps {
   /** Speakers who were already present in the immediately-previous scene -
    * they get a subtle "still here" settle instead of a fresh pop-in entrance. */
   continuingSpeakers?: Set<string>;
+  /** The channel's free-text niche - resolved to a GenrePreset (genre.ts)
+   * for color grading, vignette/grain and camera pacing. */
+  niche?: string;
 }
 
 // A deterministic per-character phase so idle motion never ticks in
@@ -43,9 +48,14 @@ function seedFromNumber(n: number): number {
 // move instead of still visibly travelling right up to the cut - the
 // nearest a static zoom/pan can get to a cinematic push-and-linger without
 // touching the voiceover-synced scene timing.
-function holdProgress(p: number): number {
-  if (p < 0.55) return (p / 0.55) * 0.92;
-  return 0.92 + ((p - 0.55) / 0.45) * 0.08;
+function holdProgress(p: number, holdMul = 1): number {
+  // holdMul > 1 (horror/drama) enters the "holding" phase earlier and
+  // lingers longer - reads as dread/suspense. holdMul < 1 (education/
+  // business) barely holds at all, so the shot keeps moving on to the
+  // next beat instead of dwelling.
+  const breakpoint = Math.max(0.15, Math.min(0.85, 0.55 / Math.max(0.3, holdMul)));
+  if (p < breakpoint) return (p / breakpoint) * 0.92;
+  return 0.92 + ((p - breakpoint) / (1 - breakpoint)) * 0.08;
 }
 
 // The background artwork is hand-authored against this fixed 1920x1080
@@ -87,12 +97,22 @@ const INK = "#17110c";
 // up with exactly one angle (front, medium, dead-center) repeated for
 // every scene: "camera movement" alone only ever nudges that same single
 // framing, it never actually changes it.
-export type ShotType = "wide" | "medium" | "closeup" | "lowAngle" | "dutchTilt";
+export type ShotType = "wide" | "medium" | "closeup" | "lowAngle" | "dutchTilt" | "sideLeft" | "sideRight";
 
 export interface ShotFraming {
   scale: number;
   translateY: number;
   rotateDeg: number;
+  /** Horizontal rule-of-thirds offset - without this every shot frames
+   * the subject dead-center, which is why the camera always reads as
+   * "facing forward" no matter how it zooms/pans. Only sideLeft/sideRight
+   * set this. */
+  translateX?: number;
+  /** A 3D turn around the vertical axis (paired with `perspective()` in
+   * cameraTransform) - the thing that actually makes a shot read as "from
+   * the left/right" rather than a flat front view nudged sideways. Only
+   * sideLeft/sideRight set this. */
+  rotateY3d?: number;
 }
 
 function shotFraming(shot: ShotType, vSeed: number): ShotFraming {
@@ -118,6 +138,13 @@ function shotFraming(shot: ShotType, vSeed: number): ShotFraming {
     // here that isn't just scale/position, a genuine off-kilter frame.
     case "dutchTilt":
       return { scale: 1.1, translateY: 0, rotateDeg: (vSeed - 0.5) * 10 };
+    // The camera as if it had actually walked around to the subject's
+    // left: framed off-center (rule of thirds) and turned in 3D via
+    // rotateY, instead of the same dead-on front view every shot.
+    case "sideLeft":
+      return { scale: 1.1, translateY: -20, rotateDeg: 0, translateX: 95, rotateY3d: -15 };
+    case "sideRight":
+      return { scale: 1.1, translateY: -20, rotateDeg: 0, translateX: -95, rotateY3d: 15 };
     case "medium":
     default:
       return { scale: 1, translateY: 0, rotateDeg: 0 };
@@ -129,16 +156,18 @@ function shotFraming(shot: ShotType, vSeed: number): ShotFraming {
 // heroic low angle for a shared celebration or an excited burst, a
 // startled dutch tilt for a "surprised" line, and otherwise an alternation
 // (seeded by scene number, so it's stable across renders rather than
-// reshuffling) between medium and either closeup (solo scenes) or wide
-// (ensemble scenes) so two consecutive ordinary scenes don't read as the
-// identical angle by default.
+// reshuffling) across four ordinary angles - medium, closeup/wide, and a
+// left- or right-turned shot - so scenes don't all read as the same
+// dead-center front view with only zoom/pan varying.
 function pickShot(sceneNumber: number, speakerCount: number, interaction: string | undefined, hasEmphasis: boolean): ShotType {
   if (sceneNumber === 1) return "wide";
   if (interaction === "together" || interaction === "jump") return "lowAngle";
   if (hasEmphasis) return "dutchTilt";
   const seed = seedFromNumber(sceneNumber * 7.3);
-  if (speakerCount <= 1) return seed < 0.5 ? "closeup" : "medium";
-  return seed < 0.5 ? "wide" : "medium";
+  const variants: ShotType[] = speakerCount <= 1
+    ? ["closeup", "medium", "sideLeft", "sideRight"]
+    : ["wide", "medium", "sideLeft", "sideRight"];
+  return variants[Math.floor(seed * variants.length) % variants.length];
 }
 
 function cameraTransform(
@@ -148,12 +177,13 @@ function cameraTransform(
   emphasize: boolean,
   vSeed: number,
   parallax = 1,
-  shot: ShotFraming = { scale: 1, translateY: 0, rotateDeg: 0 }
+  shot: ShotFraming = { scale: 1, translateY: 0, rotateDeg: 0 },
+  genreSpeedMul = 1
 ): string {
   const m = (movement ?? "").toLowerCase();
   const opts = { easing: CAMERA_EASE, extrapolateRight: "clamp" as const };
   const durationFactor = Math.max(0.6, Math.min(1.4, 4000 / Math.max(1, durationMs)));
-  const intensity = durationFactor * (emphasize ? 1.15 : 1) * parallax;
+  const intensity = durationFactor * (emphasize ? 1.15 : 1) * parallax * genreSpeedMul;
   // A shot is never perfectly frozen: even a "none" move gets an
   // almost-imperceptible continuous drift instead of a dead static frame.
   const drift = interpolate(progress, [0, 1], [1, 1 + 0.018 * intensity], opts);
@@ -176,11 +206,17 @@ function cameraTransform(
 
   const totalScale = shot.scale * moveScale;
   const totalY = shot.translateY + vShift;
-  return `translate(${moveX}px, ${totalY}px) rotate(${shot.rotateDeg}deg) scale(${totalScale})`;
+  const totalX = moveX + (shot.translateX ?? 0);
+  const rotateY3d = shot.rotateY3d ?? 0;
+  // `perspective()` has no visible effect by itself (rotateY3d is 0 for
+  // every shot but sideLeft/sideRight) - it only matters once a rotateY
+  // is actually present, so it's safe to always include.
+  return `perspective(1200px) translate(${totalX}px, ${totalY}px) rotateY(${rotateY3d}deg) rotate(${shot.rotateDeg}deg) scale(${totalScale})`;
 }
 
-export const Scene: React.FC<SceneProps> = ({ scene, characters, continuingSpeakers }) => {
+export const Scene: React.FC<SceneProps> = ({ scene, characters, continuingSpeakers, niche }) => {
   const frame = useCurrentFrame();
+  const genre = pickGenre(niche);
   const { fps, width, height } = useVideoConfig();
   const isPortrait = height > width;
   const baseStageScale = Math.max(width / STAGE_WIDTH, height / STAGE_HEIGHT);
@@ -274,6 +310,14 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters, continuingSpeak
   // into the sky layer instead of floating in a card, so skip the generic
   // concept-card treatment for this one kind only.
   const showRainbow = concept === "rainbow";
+  // A "cutaway" scene (see AGENTS.md) swaps the usual backdrop+characters
+  // composition for a full-bleed "evidence" shot - a photo, newspaper, map,
+  // clock, etc. - so a run of scenes reads as genuinely varied footage
+  // instead of the same two characters standing in front of a backdrop for
+  // the whole episode. It still keeps the caption/vignette/grain layers
+  // below, since those are what let a narrator line play *over* the shot.
+  const isCutaway = scene.shotType === "cutaway";
+  const cutawayKind = isCutaway ? pickCutaway(conceptText) : undefined;
 
   // A climactic beat (an emphasized line, or the whole crew's "together"
   // celebration) gets the push-and-hold camera treatment instead of the
@@ -284,7 +328,7 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters, continuingSpeak
   // doesn't isolate a large filtered layer cleanly, so it was dropped
   // rather than ship a quality regression for a subtle effect.)
   const isClimax = sceneHasEmphasis || scene.interaction === "together";
-  const cameraProgress = isClimax ? holdProgress(progress) : progress;
+  const cameraProgress = isClimax ? holdProgress(progress, genre.holdMul) : progress;
   const vSeed = seedFromNumber(scene.sceneNumber);
   // The director's framing choice for this scene - see pickShot/shotFraming
   // above. Constant for the whole scene; the per-frame zoom/pan above still
@@ -302,7 +346,16 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters, continuingSpeak
   // to bare. The background still shares the shot's rotation (a dutch
   // tilt has to turn the whole world, or only the characters would look
   // tilted) and never shrinks past its native 1:1 fit.
-  const backgroundShot: ShotFraming = { scale: Math.max(1, shot.scale), translateY: 0, rotateDeg: shot.rotateDeg };
+  const backgroundShot: ShotFraming = {
+    scale: Math.max(1, shot.scale),
+    translateY: 0,
+    rotateDeg: shot.rotateDeg,
+    // The background shifts/turns less than the characters for the same
+    // side shot - real depth parallax, not the whole flat image sliding
+    // in lockstep with the foreground.
+    translateX: (shot.translateX ?? 0) * 0.35,
+    rotateY3d: (shot.rotateY3d ?? 0) * 0.5,
+  };
   // A closeup/low-angle's extra zoom is applied on top of the character
   // row's own already-tight portrait fit (charRowScale, above) - on a
   // multi-speaker portrait scene that row can be fitted right up against
@@ -320,101 +373,128 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters, continuingSpeak
   const letterboxHeight = !isPortrait ? height * 0.06 : 0;
 
   return (
-    <AbsoluteFill style={{ overflow: "hidden", opacity: cutFade, filter: "contrast(1.08) saturate(1.14)" }}>
-      {/* A fixed, unscaled sky-color fill behind everything - a "wide" shot
-          zooms the background out past its normal 1:1 cover fit, which on
-          an exact-aspect landscape frame has zero overscan margin to spare;
-          this is the fallback so that ever shows plain sky color at the
-          frame's edge instead of a blank gap, not just normal letterboxing. */}
-      <AbsoluteFill style={{ background: skyStops[0] ?? "#bfe3f7" }} />
-      {/* Background and characters get their own camera transforms, the
-          background's dampened by BG_PARALLAX - the same push/pan then
-          moves the two layers at different speeds (true parallax) instead
-          of sliding the whole flat composite as one glued-together plane,
-          which is the single biggest "this has real depth" cue available
-          without actual 3D geometry. */}
-      <AbsoluteFill
-        style={{
-          transform: cameraTransform(scene.cameraMovement, cameraProgress, sceneDurationMs, sceneHasEmphasis, vSeed, BG_PARALLAX, backgroundShot),
-        }}
-      >
-        <div
+    <AbsoluteFill style={{ overflow: "hidden", opacity: cutFade, filter: `contrast(${genre.contrast}) saturate(${genre.saturate})` }}>
+      {isCutaway ? (
+        <AbsoluteFill
           style={{
-            position: "absolute",
-            width: STAGE_WIDTH,
-            height: STAGE_HEIGHT,
-            transform: `translate(${stageLeft}px, ${stageTop}px) scale(${stageScale})`,
-            transformOrigin: "0 0",
+            transform: cameraTransform(scene.cameraMovement, cameraProgress, sceneDurationMs, sceneHasEmphasis, vSeed, 1, { scale: 1, translateY: 0, rotateDeg: 0 }, genre.cameraSpeedMul),
           }}
         >
-          <SceneBackground
-            environment={scene.environment}
-            background={scene.background}
-            lighting={scene.lighting}
-            skyStops={skyStops}
-            showRainbow={showRainbow}
-          />
-        </div>
-      </AbsoluteFill>
-
-      <AbsoluteFill
-        style={{
-          transform: cameraTransform(scene.cameraMovement, cameraProgress, sceneDurationMs, sceneHasEmphasis, vSeed, 1, characterShot),
-          justifyContent: "center",
-          alignItems: "flex-end",
-          flexDirection: "row",
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "row",
-            alignItems: "flex-end",
-            gap: CHARACTER_GAP,
-            paddingBottom: characterPaddingBottom,
-            transform: `scale(${charRowScale})`,
-            transformOrigin: "center bottom",
-          }}
-        >
-          {speakerNames.length === 0 &&
-            Object.keys(characters)
-              .slice(0, 1)
-              .map((name) => (
-                <Character
-                  key={name}
-                  primary={characters[name].primary}
-                  secondary={characters[name].secondary}
-                  shape={characters[name].shape}
-                  expression="neutral"
-                  isSpeaking={false}
-                  seed={seedFromName(name)}
-                />
-              ))}
-          {speakerNames.map((name, idx) => {
-            const isActiveSpeaker = activeSpeaker?.speaker === name;
-            // "together" is a shared beat for everyone on stage; "point"/
-            // "jump" are a single moment for whoever is talking right now.
-            const characterInteraction =
-              scene.interaction === "together" ? "together" : isActiveSpeaker ? scene.interaction : undefined;
-            return (
-              <Character
-                key={name}
-                primary={characters[name].primary}
-                secondary={characters[name].secondary}
-                shape={characters[name].shape}
-                expression={isActiveSpeaker ? (activeSpeaker.expression as Expression) ?? "happy" : "neutral"}
-                isSpeaking={isActiveSpeaker}
-                flip={idx % 2 === 1}
-                entranceDelay={idx * 5}
-                seed={seedFromName(name)}
-                isContinuing={continuingSpeakers?.has(name) ?? false}
-                isListening={!!activeSpeaker && !isActiveSpeaker}
-                interaction={characterInteraction}
+          {/* A real, free/no-license photo (fetched at produce time - see
+              stockPhoto.ts) takes priority over the drawn illustration when
+              the script asked for one and a suitable photo was actually
+              found; otherwise this falls back to the drawn illustration
+              automatically, so a network miss never breaks the render. */}
+          {scene.stockPhotoFile ? (
+            <AbsoluteFill style={{ background: "#000" }}>
+              <Img src={staticFile(scene.stockPhotoFile)} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+              {/* A thin ink-colored inset frame so a real photo still reads
+                  as part of this show's comic-panel language instead of a
+                  jarring raw photo pasted over hand-drawn scenes. */}
+              <div style={{ position: "absolute", inset: 0, border: `10px solid ${INK}`, boxSizing: "border-box" }} />
+            </AbsoluteFill>
+          ) : (
+            <CutawayIllustration kind={cutawayKind!} frame={frame} progress={progress} />
+          )}
+        </AbsoluteFill>
+      ) : (
+        <>
+          {/* A fixed, unscaled sky-color fill behind everything - a "wide" shot
+              zooms the background out past its normal 1:1 cover fit, which on
+              an exact-aspect landscape frame has zero overscan margin to spare;
+              this is the fallback so that ever shows plain sky color at the
+              frame's edge instead of a blank gap, not just normal letterboxing. */}
+          <AbsoluteFill style={{ background: skyStops[0] ?? "#bfe3f7" }} />
+          {/* Background and characters get their own camera transforms, the
+              background's dampened by BG_PARALLAX - the same push/pan then
+              moves the two layers at different speeds (true parallax) instead
+              of sliding the whole flat composite as one glued-together plane,
+              which is the single biggest "this has real depth" cue available
+              without actual 3D geometry. */}
+          <AbsoluteFill
+            style={{
+              transform: cameraTransform(scene.cameraMovement, cameraProgress, sceneDurationMs, sceneHasEmphasis, vSeed, BG_PARALLAX, backgroundShot, genre.cameraSpeedMul),
+            }}
+          >
+            <div
+              style={{
+                position: "absolute",
+                width: STAGE_WIDTH,
+                height: STAGE_HEIGHT,
+                transform: `translate(${stageLeft}px, ${stageTop}px) scale(${stageScale})`,
+                transformOrigin: "0 0",
+              }}
+            >
+              <SceneBackground
+                environment={scene.environment}
+                background={scene.background}
+                lighting={scene.lighting}
+                skyStops={skyStops}
+                showRainbow={showRainbow}
               />
-            );
-          })}
-        </div>
-      </AbsoluteFill>
+            </div>
+          </AbsoluteFill>
+
+          <AbsoluteFill
+            style={{
+              transform: cameraTransform(scene.cameraMovement, cameraProgress, sceneDurationMs, sceneHasEmphasis, vSeed, 1, characterShot, genre.cameraSpeedMul),
+              justifyContent: "center",
+              alignItems: "flex-end",
+              flexDirection: "row",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "row",
+                alignItems: "flex-end",
+                gap: CHARACTER_GAP,
+                paddingBottom: characterPaddingBottom,
+                transform: `scale(${charRowScale})`,
+                transformOrigin: "center bottom",
+              }}
+            >
+              {speakerNames.length === 0 &&
+                Object.keys(characters)
+                  .slice(0, 1)
+                  .map((name) => (
+                    <Character
+                      key={name}
+                      primary={characters[name].primary}
+                      secondary={characters[name].secondary}
+                      shape={characters[name].shape}
+                      expression="neutral"
+                      isSpeaking={false}
+                      seed={seedFromName(name)}
+                    />
+                  ))}
+              {speakerNames.map((name, idx) => {
+                const isActiveSpeaker = activeSpeaker?.speaker === name;
+                // "together" is a shared beat for everyone on stage; "point"/
+                // "jump" are a single moment for whoever is talking right now.
+                const characterInteraction =
+                  scene.interaction === "together" ? "together" : isActiveSpeaker ? scene.interaction : undefined;
+                return (
+                  <Character
+                    key={name}
+                    primary={characters[name].primary}
+                    secondary={characters[name].secondary}
+                    shape={characters[name].shape}
+                    expression={isActiveSpeaker ? (activeSpeaker.expression as Expression) ?? "happy" : "neutral"}
+                    isSpeaking={isActiveSpeaker}
+                    flip={idx % 2 === 1}
+                    entranceDelay={idx * 5}
+                    seed={seedFromName(name)}
+                    isContinuing={continuingSpeakers?.has(name) ?? false}
+                    isListening={!!activeSpeaker && !isActiveSpeaker}
+                    interaction={characterInteraction}
+                  />
+                );
+              })}
+            </div>
+          </AbsoluteFill>
+        </>
+      )}
 
       {letterboxHeight > 0 && (
         <>
@@ -428,7 +508,7 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters, continuingSpeak
           (label/caption/concept card) so neither ever softens text. */}
       <AbsoluteFill
         style={{
-          background: "radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,0.4) 100%)",
+          background: `radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,${genre.vignetteIntensity}) 100%)`,
           pointerEvents: "none",
         }}
       />
@@ -438,7 +518,7 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters, continuingSpeak
         </filter>
       </svg>
       <AbsoluteFill
-        style={{ filter: `url(#grain-${scene.sceneNumber})`, opacity: 0.045, mixBlendMode: "overlay", pointerEvents: "none" }}
+        style={{ filter: `url(#grain-${scene.sceneNumber})`, opacity: genre.grainOpacity, mixBlendMode: "overlay", pointerEvents: "none" }}
       />
 
       {scene.environment && (
@@ -463,7 +543,7 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters, continuingSpeak
         </div>
       )}
 
-      {concept !== "none" && !showRainbow && <ConceptIllustration kind={concept} frame={frame} progress={progress} />}
+      {!isCutaway && concept !== "none" && !showRainbow && <ConceptIllustration kind={concept} frame={frame} progress={progress} />}
 
       {activeSpeaker && (() => {
         // A speech bubble (round, tailed, white) for a character's line vs
