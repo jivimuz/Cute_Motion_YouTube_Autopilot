@@ -14,7 +14,14 @@ export type SceneryKind =
   | "space"
   | "lab"
   | "cave"
+  | "indoor"
   | "default";
+
+// "lab" and "cave" are semantically indoor already; "indoor" is the
+// generic case (a character's home, a treehouse/burrow interior, a
+// cozy room) for scripts that are set inside without naming a lab or
+// cave specifically.
+export const INDOOR_SCENERY_KINDS: ReadonlySet<SceneryKind> = new Set(["lab", "cave", "indoor"]);
 
 export const SCENERY_KEYWORDS: Record<Exclude<SceneryKind, "default">, string[]> = {
   garden: ["kebun", "garden", "bunga", "flower", "taman", "meadow", "padang"],
@@ -28,6 +35,12 @@ export const SCENERY_KEYWORDS: Record<Exclude<SceneryKind, "default">, string[]>
   space: ["luar angkasa", "angkasa", "space", "galaksi", "galaxy", "planet", "cosmic", "universe", "orbit"],
   lab: ["laboratorium", "laboratory", "workshop", "bengkel", "eksperimen lab"],
   cave: ["gua", "goa", "cave", "cavern"],
+  indoor: [
+    "rumah", "ruang", "ruangan", "kamar", "dalam rumah", "di dalam",
+    "indoor", "inside", "burrow", "den", "treehouse interior",
+    "pondok", "gubuk", "living room", "bedroom", "cozy room", "clubhouse",
+    "tree house", "nest interior", "sarang",
+  ],
 };
 
 export function hasKeyword(lowerText: string, keyword: string): boolean {

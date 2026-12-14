@@ -1,6 +1,6 @@
 import React from "react";
 import { useCurrentFrame } from "remotion";
-import { pickScenery, pickWeather, type SceneryKind, type WeatherKind } from "./scenery-keywords";
+import { pickScenery, pickWeather, INDOOR_SCENERY_KINDS, type SceneryKind, type WeatherKind } from "./scenery-keywords";
 
 export { pickScenery, pickWeather };
 export type { SceneryKind, WeatherKind };
@@ -17,6 +17,7 @@ const GROUND_COLOR: Record<SceneryKind, string> = {
   space: "#241B3A",
   lab: "#D9E2EC",
   cave: "#3C3242",
+  indoor: "#E8C9A0",
   default: "#A4D89A",
 };
 
@@ -653,6 +654,206 @@ export function pickSkyGradient(lighting: string | undefined): string[] {
   return ["#FFF3E0", "#FFE6C2", "#FFD8B8", "#FFCDAE"]; // soft / default - warm
 }
 
+// --- Indoor backdrops (lab / cave / generic room) ----------------------
+//
+// Every scenery kind used to funnel through the same outdoor pipeline
+// above - open sky, sun/stars, drifting clouds, rolling hills - even
+// "lab" and "cave", which are indoor settings by name, just got a
+// re-tinted floor under that same open sky. A real indoor composition
+// (wall, ceiling, floor, no sky) instead of a floor-color reskin.
+
+const INK_WALL = "#2a2018";
+
+// A small window cut into a wall, showing a sliver of the outside sky +
+// one drifting cloud - keeps an indoor scene from reading as a sealed
+// box with nothing beyond it, and doubles as the one outdoor-connection
+// cue a room needs instead of a full sky.
+function RoomWindow({ x, frame, skyStops }: { x: number; frame: number; skyStops: string[] }) {
+  const cloudX = ((frame / 3 + 10) % 140) - 20;
+  return (
+    <g>
+      <rect x={x - 8} y={190} width={176} height={176} rx={14} fill="#6B4A2E" />
+      <defs>
+        <linearGradient id={`winSky-${x}`} x1="0" y1="0" x2="0" y2="1">
+          {skyStops.map((c, i) => (
+            <stop key={i} offset={`${(i / (skyStops.length - 1)) * 100}%`} stopColor={c} />
+          ))}
+        </linearGradient>
+      </defs>
+      <rect x={x} y={198} width={160} height={160} rx={8} fill={`url(#winSky-${x})`} />
+      <ellipse cx={x + 40 + cloudX} cy={240} rx={30} ry={14} fill="#FFFFFF" opacity={0.85} />
+      <path d={`M${x},278 L${x + 160},278`} stroke={INK_WALL} strokeWidth={4} />
+      <path d={`M${x + 80},198 L${x + 80},358`} stroke={INK_WALL} strokeWidth={4} />
+    </g>
+  );
+}
+
+// A pendant lamp that swings gently on its cord - the single highest-
+// impact "this room is alive, not a painted box" cue available without
+// a character moving at all.
+function HangingLamp({ x, frame, glow }: { x: number; frame: number; glow: string }) {
+  const swing = Math.sin(frame / 55) * 6;
+  return (
+    <g transform={`rotate(${swing} ${x} 0)`}>
+      <line x1={x} y1={0} x2={x} y2={140} stroke="#4A3A28" strokeWidth={5} />
+      <ellipse cx={x} cy={178} rx={62} ry={30} fill="#5C4630" />
+      <ellipse cx={x} cy={300} rx={140} ry={90} fill={glow} opacity={0.22} />
+      <circle cx={x} cy={195} r={10} fill="#FFE9A8" opacity={0.9} />
+    </g>
+  );
+}
+
+// Dust motes drifting through a light beam - a cheap, generic "the air in
+// this room is alive" detail reused across all three indoor kinds.
+function DustMotes({ frame, tint }: { frame: number; tint: string }) {
+  return (
+    <>
+      {Array.from({ length: 16 }, (_, i) => {
+        const baseX = 120 + i * 112;
+        const x = baseX + Math.sin(frame / 40 + i * 1.7) * 26;
+        const y = 300 + ((frame * (0.6 + (i % 3) * 0.3) + i * 53) % 560);
+        const glow = 0.15 + 0.25 * Math.abs(Math.sin(frame / 18 + i));
+        return <circle key={i} cx={x} cy={y} r={3} fill={tint} opacity={glow} />;
+      })}
+    </>
+  );
+}
+
+function LabInterior({ frame, isNight }: { frame: number; isNight: boolean }) {
+  const bubble = (phase: number) => 0.3 + 0.5 * Math.abs(Math.sin(frame / 14 + phase));
+  return (
+    <>
+      <rect x={0} y={0} width={1920} height={860} fill={isNight ? "#2E3B4E" : "#D9E2EC"} />
+      <rect x={0} y={760} width={1920} height={100} fill="#B9C6D6" />
+      {Array.from({ length: 12 }, (_, i) => (
+        <rect key={i} x={i * 160} y={860} width={160} height={220} fill={i % 2 === 0 ? "#D9E2EC" : "#C6D3E0"} />
+      ))}
+      <RoomWindow x={1540} frame={frame} skyStops={isNight ? ["#171B33", "#3A2E6E"] : ["#AFE6FF", "#FFF3E0"]} />
+      {/* Workbench with a row of bubbling beakers. */}
+      <rect x={120} y={700} width={560} height={60} fill="#8A5A34" />
+      <rect x={120} y={690} width={560} height={14} fill="#A06B3E" />
+      {[180, 280, 380, 480, 580].map((bx, i) => (
+        <g key={bx}>
+          <rect x={bx - 22} y={610} width={44} height={80} rx={6} fill="#EAF2FA" opacity={0.85} />
+          <rect x={bx - 20} y={650} width={40} height={38} rx={4} fill={["#8CD9C7", "#F4A6A6", "#F6E08A", "#A6C8F4", "#C7A6F4"][i]} />
+          <circle cx={bx - 6} cy={640 - (frame * 2 + i * 30) % 50} r={3} fill="#FFFFFF" opacity={bubble(i)} />
+        </g>
+      ))}
+      {/* A corkboard with a scribbled diagram - set dressing, not a prop
+          the camera needs to read. */}
+      <rect x={800} y={420} width={260} height={180} rx={6} fill="#C9A876" />
+      <circle cx={890} cy={490} r={26} fill="none" stroke="#6B4A2E" strokeWidth={3} />
+      <path d="M930,530 L1000,480" stroke="#6B4A2E" strokeWidth={3} />
+      {/* A small centered wall-mounted shelf with one beaker - a portrait
+          Short's narrow crop misses the workbench and window entirely
+          (they sit well off to either side for landscape's wider view),
+          so this is the one lab prop guaranteed to still read there. */}
+      <rect x={900} y={700} width={120} height={16} fill="#8A5A34" />
+      <rect x={942} y={640} width={36} height={60} rx={5} fill="#EAF2FA" opacity={0.85} />
+      <rect x={944} y={670} width={32} height={28} rx={3} fill="#A6C8F4" />
+      <circle cx={956} cy={660 - (frame * 2) % 40} r={3} fill="#FFFFFF" opacity={0.3 + 0.5 * Math.abs(Math.sin(frame / 14))} />
+      <HangingLamp x={960} frame={frame} glow="#FFE9A8" />
+      <DustMotes frame={frame} tint="#FFFFFF" />
+    </>
+  );
+}
+
+function CaveInterior({ frame }: { frame: number }) {
+  const flicker = 0.75 + 0.25 * Math.abs(Math.sin(frame / 6));
+  return (
+    <>
+      <rect x={0} y={0} width={1920} height={1080} fill="#241B2E" />
+      {/* Jagged rock walls close in from both sides, and stalactites hang
+          from the ceiling - a cave reads as enclosed, not just dim. */}
+      <path d="M0,0 L420,0 L300,260 L380,520 L220,760 L340,1080 L0,1080 Z" fill="#3C3242" />
+      <path d="M1920,0 L1540,0 L1660,280 L1560,540 L1700,780 L1600,1080 L1920,1080 Z" fill="#3C3242" />
+      {/* A portrait Short only ever shows the stage's center ~380px band
+          (Scene.tsx's PORTRAIT_ZOOM crop) - the two outer wall paths above
+          and most of this spread are for landscape's wider view, but at
+          least one of each decoration also sits inside that band (x~960)
+          so a Short cave scene isn't left with nothing but plain dark
+          wall where the landscape version has its signature detail. */}
+      {[180, 560, 980, 1360, 1720].map((x, i) => (
+        <path
+          key={x}
+          d={`M${x - 36},0 L${x + 36},0 L${x},${90 + (i % 3) * 30} Z`}
+          fill="#423752"
+          stroke="#5A4D6E"
+          strokeWidth={2}
+        />
+      ))}
+      {/* Glowing embedded crystals - the cave's one spot of real color, and
+          something whose pulse reads as alive without any camera move. */}
+      {[{ x: 260, y: 520, c: "#8ED1E8" }, { x: 1640, y: 460, c: "#C79CF0" }, { x: 760, y: 150, c: "#8ED1E8" }, { x: 1080, y: 500, c: "#C79CF0" }].map((cr, i) => {
+        const pulse = 0.5 + 0.5 * Math.abs(Math.sin(frame / 24 + i * 2));
+        return (
+          <g key={cr.x}>
+            <polygon points={`${cr.x},${cr.y - 34} ${cr.x + 18},${cr.y} ${cr.x},${cr.y + 34} ${cr.x - 18},${cr.y}`} fill={cr.c} opacity={0.5 + pulse * 0.4} />
+            <circle cx={cr.x} cy={cr.y} r={46} fill={cr.c} opacity={pulse * 0.18} />
+          </g>
+        );
+      })}
+      {/* Floor starts at y=900, matching Scene.tsx's GROUND_STAGE_Y - every
+          other scenery kind's walkable surface lands there too, so a
+          character's feet are pinned to the same pixel regardless of
+          which backdrop is picked. */}
+      <rect x={0} y={900} width={1920} height={180} fill="#2C2336" />
+      {/* A small campfire - warm flickering light plus rising embers. */}
+      <ellipse cx={960} cy={990} rx={160} ry={90} fill="#FF8A3D" opacity={0.25 * flicker} />
+      <path d="M940,980 L960,920 L980,980 Z" fill="#FFB04D" opacity={flicker} />
+      <path d="M948,980 L960,945 L972,980 Z" fill="#FFE07A" opacity={flicker} />
+      {Array.from({ length: 8 }, (_, i) => {
+        const x = 960 + Math.sin(frame / 15 + i) * 50;
+        const y = 920 - ((frame * 2.4 + i * 60) % 420);
+        return <circle key={i} cx={x} cy={y} r={2.5} fill="#FFC27A" opacity={Math.max(0, 1 - (920 - y) / 420)} />;
+      })}
+      <DustMotes frame={frame} tint="#FFC27A" />
+    </>
+  );
+}
+
+function RoomInterior({ frame, isNight }: { frame: number; isNight: boolean }) {
+  return (
+    <>
+      <rect x={0} y={0} width={1920} height={860} fill={isNight ? "#3A2E3E" : "#E8D2AE"} />
+      <rect x={0} y={840} width={1920} height={20} fill="#6B4A2E" opacity={0.5} />
+      <rect x={0} y={860} width={1920} height={220} fill="#C98A50" />
+      {/* Floor plank lines, a rug, a bookshelf and a potted plant - a
+          lived-in room, not an empty box. */}
+      {Array.from({ length: 10 }, (_, i) => (
+        <line key={i} x1={0} y1={900 + i * 18} x2={1920} y2={900 + i * 18} stroke="#B07A42" strokeOpacity={0.4} strokeWidth={2} />
+      ))}
+      <ellipse cx={960} cy={990} rx={340} ry={70} fill="#D96A5C" opacity={0.75} />
+      <ellipse cx={960} cy={990} rx={240} ry={48} fill="#E88A7A" opacity={0.6} />
+      <RoomWindow x={1560} frame={frame} skyStops={isNight ? ["#171B33", "#3A2E6E"] : ["#FFE6C2", "#FFCDAE"]} />
+      <g>
+        <rect x={120} y={480} width={220} height={340} fill="#6B4A2E" />
+        {[0, 1, 2].map((row) => (
+          <rect key={row} x={132} y={496 + row * 108} width={196} height={96} fill="#8A5A34" />
+        ))}
+        {[["#D96A5C", 150, 520], ["#F6E08A", 190, 540], ["#8CD9C7", 230, 515], ["#A6C8F4", 270, 535]].map(([c, bx, by], i) => (
+          <rect key={i} x={bx as number} y={by as number} width={26} height={70} fill={c as string} />
+        ))}
+      </g>
+      <g transform="translate(420 760)">
+        <ellipse cx={0} cy={110} rx={46} ry={12} fill="#00000022" />
+        <path d="M-34,110 L-20,20 L20,20 L34,110 Z" fill="#C9A876" />
+        <ellipse cx={0} cy={0} rx={44} ry={26} fill="#6FA86F" />
+        <ellipse cx={-18} cy={-16} rx={22} ry={14} fill="#7FBE7F" />
+        <ellipse cx={18} cy={-14} rx={22} ry={14} fill="#5E9A5E" />
+      </g>
+      <HangingLamp x={960} frame={frame} glow="#FFD98F" />
+      <DustMotes frame={frame} tint="#FFFFFF" />
+    </>
+  );
+}
+
+function IndoorBackground({ kind, frame, isNight }: { kind: SceneryKind; frame: number; isNight: boolean }) {
+  if (kind === "lab") return <LabInterior frame={frame} isNight={isNight} />;
+  if (kind === "cave") return <CaveInterior frame={frame} />;
+  return <RoomInterior frame={frame} isNight={isNight} />;
+}
+
 /**
  * A real layered backdrop (sky + sun/moon/stars + drifting clouds + ground
  * + scenery + weather particles) instead of a flat gradient, picked from the
@@ -674,27 +875,33 @@ export const SceneBackground: React.FC<BackgroundProps> = ({ environment, backgr
       preserveAspectRatio="xMidYMax slice"
       style={{ position: "absolute", inset: 0 }}
     >
-      <defs>
-        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-          {skyStops.map((c, i) => (
-            <stop key={i} offset={`${(i / (skyStops.length - 1)) * 100}%`} stopColor={c} />
-          ))}
-        </linearGradient>
-      </defs>
-      <rect x={0} y={0} width={1920} height={1080} fill="url(#sky)" />
-      {isNight || kind === "space" ? (
-        <>
-          <Stars frame={frame} />
-          {isNight && kind !== "space" && <Moon skyBottom={skyStops[skyStops.length - 1]} />}
-        </>
+      {INDOOR_SCENERY_KINDS.has(kind) ? (
+        <IndoorBackground kind={kind} frame={frame} isNight={isNight} />
       ) : (
-        <Sun />
+        <>
+          <defs>
+            <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+              {skyStops.map((c, i) => (
+                <stop key={i} offset={`${(i / (skyStops.length - 1)) * 100}%`} stopColor={c} />
+              ))}
+            </linearGradient>
+          </defs>
+          <rect x={0} y={0} width={1920} height={1080} fill="url(#sky)" />
+          {isNight || kind === "space" ? (
+            <>
+              <Stars frame={frame} />
+              {isNight && kind !== "space" && <Moon skyBottom={skyStops[skyStops.length - 1]} />}
+            </>
+          ) : (
+            <Sun />
+          )}
+          <Clouds frame={frame} tint={isNight ? "#2E3568" : "#FFFFFF"} />
+          {showRainbow && <RainbowArc frame={frame} />}
+          <Ground kind={kind} frame={frame} />
+          <Scenery kind={kind} frame={frame} />
+          <WeatherFX kind={weather} frame={frame} />
+        </>
       )}
-      <Clouds frame={frame} tint={isNight ? "#2E3568" : "#FFFFFF"} />
-      {showRainbow && <RainbowArc frame={frame} />}
-      <Ground kind={kind} frame={frame} />
-      <Scenery kind={kind} frame={frame} />
-      <WeatherFX kind={weather} frame={frame} />
     </svg>
   );
 };
