@@ -1,0 +1,83 @@
+{
+  "scenes": [
+    {
+      "sceneNumber": 1,
+      "environment": "Pebble's laboratory",
+      "cameraMovement": "zoom in",
+      "lighting": "bright",
+      "lines": [
+        { "speaker": "narrator", "text": "Pebble mixed two colors together... and the potion didn't just change color. It started GLOWING!" },
+        { "speaker": "Pebble", "text": "Wait... WHY is it glowing?!", "expression": "surprised" }
+      ]
+    },
+    {
+      "sceneNumber": 2,
+      "environment": "Pebble's laboratory",
+      "cameraMovement": "none",
+      "lighting": "bright",
+      "lines": [
+        { "speaker": "Pebble", "text": "It's not the window light... it's still glowing even with the lamp off!", "expression": "curious" }
+      ]
+    },
+    {
+      "sceneNumber": 3,
+      "environment": "Pebble's laboratory",
+      "cameraMovement": "none",
+      "lighting": "bright",
+      "interaction": "point",
+      "lines": [
+        { "speaker": "Fenn", "text": "Liquids don't just glow, Pebble. You sure you didn't imagine that?", "expression": "neutral" },
+        { "speaker": "Pebble", "text": "Look for yourself!", "expression": "happy" }
+      ]
+    },
+    {
+      "sceneNumber": 4,
+      "environment": "Pebble's laboratory",
+      "cameraMovement": "zoom in",
+      "lighting": "bright",
+      "interaction": "jump",
+      "lines": [
+        { "speaker": "Fenn", "text": "Wait... I saw something glow just like that in the cave! Let's go check!", "expression": "surprised" }
+      ]
+    },
+    {
+      "sceneNumber": 5,
+      "environment": "a deep dark cave",
+      "cameraMovement": "pan right",
+      "lighting": "night",
+      "lines": [
+        { "speaker": "narrator", "text": "Deep in the cave, exactly where Fenn remembered..." },
+        { "speaker": "Fenn", "text": "There! The crystal's glowing the EXACT same blue!", "expression": "happy" }
+      ]
+    },
+    {
+      "sceneNumber": 6,
+      "environment": "a deep dark cave",
+      "cameraMovement": "none",
+      "lighting": "night",
+      "lines": [
+        { "speaker": "Pebble", "text": "Same color... same soft glow... these must work the same way somehow.", "expression": "curious" }
+      ]
+    },
+    {
+      "sceneNumber": 7,
+      "environment": "Pebble's laboratory",
+      "cameraMovement": "zoom out",
+      "lighting": "bright",
+      "lines": [
+        { "speaker": "Pebble", "text": "That's it! My potion glows just like the crystal - they both make their own light, like fireflies do!", "expression": "happy" }
+      ]
+    },
+    {
+      "sceneNumber": 8,
+      "environment": "Pebble's laboratory",
+      "cameraMovement": "none",
+      "lighting": "bright",
+      "interaction": "together",
+      "lines": [
+        { "speaker": "Drip", "text": "Glow-in-the-dark chemistry? That's wonderful, Pebble!", "expression": "curious" },
+        { "speaker": "Sprout", "text": "Our lab is basically magic now!", "expression": "happy" }
+      ]
+    }
+  ]
+}
