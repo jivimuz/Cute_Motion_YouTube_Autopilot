@@ -1,4 +1,3 @@
-import { EdgeTTS } from "node-edge-tts";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import fs from "node:fs";
@@ -178,6 +177,15 @@ function ttsCacheKey(line: ScriptLine, defaultVoice: string): string {
  * single rate-limit blip doesn't fail the whole production run the way it
  * did before this was added.
  */
+/**
+ * Synthesizes one line via edge-tts, with a content-hash cache (see
+ * TTS_CACHE_DIR above) and a retry/backoff loop for transient failures -
+ * most commonly edge-tts's service occasionally closing the connection
+ * before sending audio under light rate-limiting. Calls the `edge-tts`
+ * Python CLI (this server's environment needs the CLI form rather than
+ * the `node-edge-tts` npm wrapper) - kept exactly as the server's own
+ * hotfix had it, with the content-hash cache layered around it.
+ */
 async function synthLine(
   line: ScriptLine,
   outFile: string,
@@ -191,31 +199,30 @@ async function synthLine(
     return;
   }
 
-  const delays = [1000, 3000, 9000];
-  let lastErr: unknown;
-  for (let attempt = 0; attempt <= delays.length; attempt++) {
+  const voice = line.voice ?? defaultVoice;
+  const textFile = outFile.replace(/\.mp3$/, ".txt");
+  fs.writeFileSync(textFile, line.text, "utf-8");
+  const args = ["-m", "edge_tts", "--voice", voice, "--file", textFile, "--write-media", outFile];
+  if (line.rate) args.push("--rate", line.rate);
+  if (line.pitch) args.push("--pitch", line.pitch);
+
+  const maxAttempts = 4;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
-      const tts = new EdgeTTS({
-        voice: line.voice ?? defaultVoice,
-        pitch: line.pitch ?? "default",
-        rate: line.rate ?? "default",
-        // This sandbox's network goes through an HTTP(S) proxy that
-        // resolves hostnames itself; node-edge-tts only tunnels through it
-        // when told to.
-        proxy: process.env.https_proxy ?? process.env.HTTPS_PROXY,
-      });
-      await tts.ttsPromise(line.text, outFile);
-      fs.copyFileSync(outFile, cacheFile);
-      return;
+      await execFileAsync("python3", args);
+      break;
     } catch (err) {
-      lastErr = err;
-      if (attempt < delays.length) {
-        console.log(`  TTS attempt ${attempt + 1} failed (${String((err as Error).message).slice(0, 80)}) - retrying in ${delays[attempt]}ms...`);
-        await sleep(delays[attempt]);
+      if (attempt === maxAttempts) {
+        fs.unlinkSync(textFile);
+        throw err;
       }
+      // edge-tts's service occasionally closes the connection before sending
+      // audio under light rate-limiting; a short backoff and retry clears it.
+      await sleep(attempt * 1500);
     }
   }
-  throw lastErr;
+  fs.unlinkSync(textFile);
+  fs.copyFileSync(outFile, cacheFile);
 }
 
 async function makeSilence(durationMs: number, outFile: string): Promise<void> {

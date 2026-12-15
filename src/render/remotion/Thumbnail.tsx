@@ -19,6 +19,10 @@ export type ThumbnailProps = {
   background?: string;
   lighting?: string;
   text: string;
+  /** Deterministic 0-2 index that swaps the accent color, badge corner and
+   * caption rotation so different stories don't all render the identical-looking
+   * thumbnail template. Omit it to auto-derive a stable value from the character/text hash. */
+  variant?: number;
   /** Picks the real composition size in Root.tsx (1080x1920 for a Short's
    * thumbnail, matching its own portrait video, vs. 1920x1080 landscape). */
   contentType?: "landscape" | "short";
@@ -40,11 +44,25 @@ export const Thumbnail: React.FC<ThumbnailProps> = ({
   background,
   lighting,
   text,
+  variant,
 }) => {
   const { width, height } = useVideoConfig();
   const frame = useCurrentFrame();
   const skyStops = pickSkyGradient(lighting);
   const hasCharacter = !!character;
+  // Deterministic visual-variety pick (0-2) so different stories get a different
+  // accent color / badge corner / caption rotation instead of one fixed look.
+  const varietySeed = `${character ?? ""}|${text}`;
+  let seedHash = 0;
+  for (let i = 0; i < varietySeed.length; i++) {
+    seedHash = (seedHash * 31 + varietySeed.charCodeAt(i)) >>> 0;
+  }
+  const THUMBNAIL_THEMES = [
+    { badgeFrom: "#FF8A75", badgeTo: "#E63946", badgeShadow: "rgba(230,57,70,0.55)", glow: "rgba(255,214,10,0.5)", captionBg: "#FFD60A", captionRotate: -2.5, badgeSide: "right" as const },
+    { badgeFrom: "#7AD9FF", badgeTo: "#0096C7", badgeShadow: "rgba(0,150,199,0.55)", glow: "rgba(0,229,255,0.5)", captionBg: "#00E5FF", captionRotate: 2.5, badgeSide: "left" as const },
+    { badgeFrom: "#FF8AD8", badgeTo: "#D6006F", badgeShadow: "rgba(214,0,111,0.55)", glow: "rgba(255,61,176,0.5)", captionBg: "#FF3DB0", captionRotate: -1.8, badgeSide: "right" as const },
+  ];
+  const theme = THUMBNAIL_THEMES[variant ?? seedHash % THUMBNAIL_THEMES.length];
   // Same topic/concept detection the video itself uses (see Scene.tsx's
   // conceptText) - if the title/story is about something this renderer has
   // a diagram for (a wilting flower, a rainbow, an animal...), the
@@ -127,7 +145,7 @@ export const Thumbnail: React.FC<ThumbnailProps> = ({
               transform: "translate(-50%, 15%)",
               borderRadius: "50%",
               border: `${Math.round(burstSize * 0.012)}px solid rgba(255,255,255,0.6)`,
-              boxShadow: "0 0 50px rgba(255,214,10,0.5)",
+              boxShadow: `0 0 50px ${theme.glow}`,
             }}
           />
         </>
@@ -149,17 +167,18 @@ export const Thumbnail: React.FC<ThumbnailProps> = ({
         style={{
           position: "absolute",
           top: badgeTop,
-          right: badgeRight,
+          right: theme.badgeSide === "right" ? badgeRight : undefined,
+          left: theme.badgeSide === "left" ? badgeRight : undefined,
           width: badgeSize,
           height: badgeSize,
           borderRadius: "50%",
-          background: "radial-gradient(circle at 35% 30%, #FF8A75, #E63946)",
+          background: `radial-gradient(circle at 35% 30%, ${theme.badgeFrom}, ${theme.badgeTo})`,
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
           transform: "rotate(12deg)",
           border: `${Math.round(badgeSize * 0.055)}px solid #FFFFFF`,
-          boxShadow: `0 ${Math.round(badgeSize * 0.09)}px 0 rgba(0,0,0,0.35), 0 0 30px rgba(230,57,70,0.55)`,
+          boxShadow: `0 ${Math.round(badgeSize * 0.09)}px 0 rgba(0,0,0,0.35), 0 0 30px ${theme.badgeShadow}`,
         }}
       >
         <span
@@ -236,7 +255,7 @@ export const Thumbnail: React.FC<ThumbnailProps> = ({
           alignItems: "center",
           justifyContent: "center",
           padding: `0 ${width * 0.05}px`,
-          transform: "rotate(-2.5deg)",
+          transform: `rotate(${theme.captionRotate}deg)`,
         }}
       >
         {/* box-decoration-break:clone draws a separate rounded "sticker"
@@ -247,7 +266,7 @@ export const Thumbnail: React.FC<ThumbnailProps> = ({
             display: "inline",
             WebkitBoxDecorationBreak: "clone",
             boxDecorationBreak: "clone",
-            background: "#FFD60A",
+            background: theme.captionBg,
             color: "#17120B",
             fontFamily: "sans-serif",
             fontWeight: 900,

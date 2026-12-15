@@ -78,6 +78,9 @@ export async function runDeviceAuthFlow(): Promise<void> {
     });
     const body = (await tokenRes.json()) as any;
     if (tokenRes.ok) {
+      if (typeof body.expires_in === "number") {
+        body.expiry_date = Date.now() + body.expires_in * 1000;
+      }
       fs.mkdirSync(DATA_DIR, { recursive: true });
       fs.writeFileSync(TOKEN_PATH, JSON.stringify(body, null, 2));
       console.log(`Authorized. Token saved to ${TOKEN_PATH}`);
@@ -96,6 +99,11 @@ export function getAuthorizedClient(): OAuth2Client {
   }
   const { client_id, client_secret } = loadCredentials();
   const token = JSON.parse(fs.readFileSync(TOKEN_PATH, "utf-8"));
+  if (typeof token.expiry_date !== "number") {
+    // Older tokens saved before expiry_date was tracked - force an immediate
+    // refresh instead of letting the client reuse a possibly-stale access_token.
+    token.expiry_date = Date.now() - 1;
+  }
   const oauth2Client = new google.auth.OAuth2(client_id, client_secret);
   oauth2Client.setCredentials(token);
   oauth2Client.on("tokens", (newTokens) => {

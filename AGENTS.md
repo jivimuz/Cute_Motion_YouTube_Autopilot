@@ -569,3 +569,9 @@ list.
 - A hook, title or thumbnail must never promise something the video doesn't
   actually contain. "Viral" means a strong, honest hook/title/thumbnail picked
   from the patterns above — never misleading clickbait, even if asked for.
+- NEVER delete, unpublish, privatize, or otherwise modify an already-uploaded YouTube
+  video or short through any means (CLI, ad-hoc script, direct API call, or the
+  YouTube UI) -- not even one you believe was a mistake, a duplicate, low quality,
+  or produced in error. If you believe a previous upload should not be public,
+  STOP and report it in the production summary instead; only the human owner
+  decides whether to remove it.

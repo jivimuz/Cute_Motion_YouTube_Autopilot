@@ -50,6 +50,16 @@ export async function renderSilentVideo(
     codec: "h264",
     outputLocation: outFile,
     inputProps,
+    // This instance has only 2 vCPUs and ~1.9GB RAM with no swap; the default
+    // concurrency (one Chrome renderer process per CPU) was enough to exhaust
+    // memory and make the whole box (including SSH) unresponsive mid-render.
+    concurrency: 1,
+    // With parallel encoding disabled under low RAM, Remotion stages every
+    // rendered JPEG frame in /tmp (a 1.9GB tmpfs). At default jpegQuality 80,
+    // bright 1080p frames average ~150KB (~2GB+ for a 7-10 min landscape
+    // video) and exhaust /tmp mid-render. Quality 60 keeps 2D vector art
+    // clean while cutting staged frame disk usage roughly in half.
+    jpegQuality: 60,
   });
 
   return outFile;
