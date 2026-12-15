@@ -3,8 +3,13 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import fs from "node:fs";
 import path from "node:path";
+import crypto from "node:crypto";
 
 const execFileAsync = promisify(execFile);
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 export interface ScriptLine {
   speaker: string; // "narrator" or a character_name
@@ -57,6 +62,29 @@ export interface ScriptScene {
    * suitable is found - never assume this always succeeds. See
    * `src/render/stockPhoto.ts`. */
   realPhotoQuery?: string;
+  /** One word (exact substring of this scene's dialogue/narration) to give
+   * visual emphasis in the burned-in caption - rendered larger and in the
+   * channel's accent color instead of plain text. Optional; a caption with
+   * no emphasized word just renders as before. Pick the single word that
+   * carries the beat (a number, a name, "stopped", "never") rather than a
+   * whole phrase - this is a caption-readability aid (Section 10 of the
+   * operating spec), not a second effect to overuse every scene. */
+  emphasisWord?: string;
+  /** How this scene cuts in from the previous one - "cut" (default, the
+   * existing quick dip-fade), "flash" (a bright white frame-flash, for a
+   * sudden reveal/shock beat), or "hold" (a brief freeze-to-black beat
+   * before the scene starts, for a deliberate dramatic pause). Editing
+   * variety (Section 8): using the same transition for every single scene
+   * is part of what reads as a slideshow; reserve "flash"/"hold" for
+   * scenes that actually land a reveal or a beat, not routine cuts. */
+  transition?: "cut" | "flash" | "hold";
+  /** Documentation-only: why this scene exists in the story (what new
+   * information or turn it delivers). Never rendered or used by the
+   * pipeline directly - it exists so the script author (and the Creative
+   * Director review) can see at a glance whether a scene actually earns
+   * its place, the same way a real shot list annotates each shot's story
+   * purpose. Optional; omitting it changes nothing about the render. */
+  narrativePurpose?: string;
   lines: ScriptLine[];
 }
 
@@ -85,6 +113,9 @@ export interface TimelineScene {
   interaction?: "point" | "together" | "jump";
   shotType?: "dialogue" | "cutaway";
   realPhotoQuery?: string;
+  emphasisWord?: string;
+  transition?: "cut" | "flash" | "hold";
+  narrativePurpose?: string;
   /** Resolved by `produce` (see src/render/stockPhoto.ts) right before
    * rendering - a public/-relative path (for Remotion's `staticFile`) to a
    * downloaded free/no-license photo, or left unset if none was found or
@@ -117,20 +148,74 @@ async function getAudioDurationMs(file: string): Promise<number> {
   return Math.round(parseFloat(stdout.trim()) * 1000);
 }
 
+// A content-addressed cache of synthesized lines (Section 9 of the
+// operating spec: "TTS caching using content/configuration hashes"). Two
+// real problems this solves: (1) edge-tts's free endpoint rate-limits
+// (HTTP 429) under repeated short-interval requests - exactly what this
+// pipeline hit repeatedly while iterating on a script locally - and a
+// cache means re-running `produce` on an unchanged script re-synthesizes
+// nothing; (2) it makes a re-render (e.g. after a camera/illustration-only
+// code change) both faster and free of another round of API calls. The hash
+// covers every input that changes the resulting audio - voice/pitch/rate
+// and the exact text - so an edited line always gets a fresh cache key.
+const TTS_CACHE_DIR = path.resolve(process.cwd(), "data", "tts-cache");
+
+function ttsCacheKey(line: ScriptLine, defaultVoice: string): string {
+  const payload = JSON.stringify({
+    text: line.text,
+    voice: line.voice ?? defaultVoice,
+    pitch: line.pitch ?? "default",
+    rate: line.rate ?? "default",
+  });
+  return crypto.createHash("sha256").update(payload).digest("hex");
+}
+
+/**
+ * Synthesizes one line via edge-tts, with a content-hash cache (see
+ * TTS_CACHE_DIR above) and a retry/backoff loop for transient failures -
+ * most commonly edge-tts's free endpoint returning HTTP 429 under bursty
+ * request volume. Retries 1s, then 3s, then 9s before giving up, so a
+ * single rate-limit blip doesn't fail the whole production run the way it
+ * did before this was added.
+ */
 async function synthLine(
   line: ScriptLine,
   outFile: string,
   defaultVoice: string
 ): Promise<void> {
-  const tts = new EdgeTTS({
-    voice: line.voice ?? defaultVoice,
-    pitch: line.pitch ?? "default",
-    rate: line.rate ?? "default",
-    // This sandbox's network goes through an HTTP(S) proxy that resolves
-    // hostnames itself; node-edge-tts only tunnels through it when told to.
-    proxy: process.env.https_proxy ?? process.env.HTTPS_PROXY,
-  });
-  await tts.ttsPromise(line.text, outFile);
+  fs.mkdirSync(TTS_CACHE_DIR, { recursive: true });
+  const cacheFile = path.join(TTS_CACHE_DIR, `${ttsCacheKey(line, defaultVoice)}.mp3`);
+
+  if (fs.existsSync(cacheFile)) {
+    fs.copyFileSync(cacheFile, outFile);
+    return;
+  }
+
+  const delays = [1000, 3000, 9000];
+  let lastErr: unknown;
+  for (let attempt = 0; attempt <= delays.length; attempt++) {
+    try {
+      const tts = new EdgeTTS({
+        voice: line.voice ?? defaultVoice,
+        pitch: line.pitch ?? "default",
+        rate: line.rate ?? "default",
+        // This sandbox's network goes through an HTTP(S) proxy that
+        // resolves hostnames itself; node-edge-tts only tunnels through it
+        // when told to.
+        proxy: process.env.https_proxy ?? process.env.HTTPS_PROXY,
+      });
+      await tts.ttsPromise(line.text, outFile);
+      fs.copyFileSync(outFile, cacheFile);
+      return;
+    } catch (err) {
+      lastErr = err;
+      if (attempt < delays.length) {
+        console.log(`  TTS attempt ${attempt + 1} failed (${String((err as Error).message).slice(0, 80)}) - retrying in ${delays[attempt]}ms...`);
+        await sleep(delays[attempt]);
+      }
+    }
+  }
+  throw lastErr;
 }
 
 async function makeSilence(durationMs: number, outFile: string): Promise<void> {
@@ -221,6 +306,9 @@ export async function buildVoiceover(
       interaction: scene.interaction,
       shotType: scene.shotType,
       realPhotoQuery: scene.realPhotoQuery,
+      emphasisWord: scene.emphasisWord,
+      transition: scene.transition,
+      narrativePurpose: scene.narrativePurpose,
       startMs: sceneStart,
       endMs: cursorMs,
       lines: timelineLines,

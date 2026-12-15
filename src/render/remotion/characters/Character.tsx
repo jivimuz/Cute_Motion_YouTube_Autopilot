@@ -212,7 +212,9 @@ export const Character: React.FC<CharacterProps> = ({
         <circle cx={shoulderX} cy={shoulderY} r={12} fill={primary} stroke={INK} strokeWidth={4.5} />
         <g transform={`rotate(${angle} ${shoulderX} ${shoulderY})`}>
           <path d={armPath} fill={primary} stroke={INK} strokeWidth={4.5} strokeLinejoin="round" />
-          <circle cx={shoulderX} cy={shoulderY + armLen} r={12} fill={secondary} stroke={INK} strokeWidth={4} />
+          {/* The hand is skin, not a clothing color, for "human" - every
+              other shape keeps its original `secondary` paw/wingtip color. */}
+          <circle cx={shoulderX} cy={shoulderY + armLen} r={12} fill={isHuman ? SKIN_TONE : secondary} stroke={INK} strokeWidth={4} />
         </g>
       </g>
     );
@@ -235,6 +237,15 @@ export const Character: React.FC<CharacterProps> = ({
   };
 
   const isHuman = shape === "human";
+
+  // For every other shape, (primary, secondary) are the whole creature's
+  // two brand colors. For "human" they instead mean CLOTHING - shirt and
+  // pants - because a person's skin and hair are not brand colors to pick
+  // per-character; they're fixed here so "human" always actually reads as
+  // a person (skin-toned face/hands, dark hair) no matter what colors a
+  // channel's character was set up with.
+  const SKIN_TONE = "#E8B48A";
+  const HAIR_COLOR = "#3B2A1E";
 
   // The whole bodyPath/eyes/mouth/shading system above was designed for
   // shapes where the path IS the entire creature (head and body fused) -
@@ -264,7 +275,7 @@ export const Character: React.FC<CharacterProps> = ({
       <g key={side}>
         <path
           d={`M ${hipX - 10},164 Q ${hipX},160 ${hipX + 10},164 L ${footX + 9},${footY - 6} Q ${footX + 11},${footY + 6} ${footX - 2},${footY + 8} L ${footX - 20},${footY + 8} Q ${footX - 24},${footY - 2} ${footX - 9},${footY - 6} Z`}
-          fill={shade(primary, -15)}
+          fill={secondary}
           stroke={INK}
           strokeWidth={6}
           strokeLinejoin="round"
@@ -336,17 +347,36 @@ export const Character: React.FC<CharacterProps> = ({
           scaled down and re-centered by headTransform (see above) instead
           of being drawn at full size like every other shape's body. */}
       <g transform={headTransform}>
-        <path d={bodyPath[shape]} fill={primary} stroke={INK} strokeWidth={7} strokeLinejoin="round" />
+        {/* Human-only hair: a simple cap silhouette hugging the scalp,
+            drawn BEHIND the face path and inside the same headTransform
+            group so it scales/moves with the head exactly like every
+            other facial feature. This - plus a skin-toned face instead of
+            a flat brand-color head - is what actually makes "human" read
+            as a person instead of a smaller painted ball. */}
+        {isHuman && (
+          <path
+            d="M24,85 Q18,15 100,12 Q182,15 176,85 Q176,50 100,46 Q24,50 24,85 Z"
+            fill={HAIR_COLOR}
+            stroke={INK}
+            strokeWidth={7}
+            strokeLinejoin="round"
+          />
+        )}
+        <path d={bodyPath[shape]} fill={isHuman ? SKIN_TONE : primary} stroke={INK} strokeWidth={7} strokeLinejoin="round" />
         <g clipPath={`url(#${bodyClipId})`}>
           {/* one hard-edged shadow patch (light reads as coming from upper
               right, same story the old gradient told, just as a flat shape
-              instead of a blend) ... */}
-          <ellipse cx="68" cy="158" rx="68" ry="58" fill={shade(primary, -60)} opacity={0.55} />
-          {/* ...with a halftone dot texture over it, the one detail that
-              most specifically says "comic" rather than just "flat cartoon" */}
-          <ellipse cx="68" cy="158" rx="68" ry="58" fill={`url(#${halftoneId})`} opacity={0.5} />
+              instead of a blend). For "human" this is pulled smaller and
+              higher - a jawline/cheek shadow - instead of the monster-head
+              version's large patch low enough to sit across the mouth,
+              which reads as a dirt smudge or stubble on an actual face. The
+              dot-texture overlay is skipped entirely for "human" for the
+              same reason - halftone dots read as shading on a flat cartoon
+              body, not on a face. */}
+          <ellipse cx={isHuman ? 62 : 68} cy={isHuman ? 118 : 158} rx={isHuman ? 40 : 68} ry={isHuman ? 46 : 58} fill={shade(isHuman ? SKIN_TONE : primary, -35)} opacity={isHuman ? 0.35 : 0.55} />
+          {!isHuman && <ellipse cx="68" cy="158" rx="68" ry="58" fill={`url(#${halftoneId})`} opacity={0.5} />}
           {/* one hard-edged highlight patch, same spot-shading logic */}
-          <ellipse cx="138" cy="52" rx="42" ry="32" fill={shade(primary, 60)} opacity={0.4} />
+          <ellipse cx="138" cy="52" rx="42" ry="32" fill={shade(isHuman ? SKIN_TONE : primary, 60)} opacity={0.4} />
         </g>
         {shape === "fruit" && (
           <ellipse cx="100" cy="190" rx="18" ry="8" fill={secondary} stroke={INK} strokeWidth={3} opacity={0.9} />

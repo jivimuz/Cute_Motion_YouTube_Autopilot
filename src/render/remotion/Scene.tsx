@@ -34,6 +34,29 @@ function seedFromName(name: string): number {
 
 const CAMERA_EASE = Easing.bezier(0.33, 0, 0.2, 1);
 
+// Splits a caption line around its (optional) emphasized word - a case-
+// insensitive, whole-word match of `ScriptScene.emphasisWord` - and renders
+// that word bigger, bolder and in the genre's accent color. Falls back to
+// the plain string whenever no word is set or it doesn't actually occur in
+// this exact line (never throws, never silently mismatches a shorter word
+// contained inside the emphasized one).
+function renderCaptionText(text: string, emphasisWord: string | undefined, accentColor: string): React.ReactNode {
+  if (!emphasisWord) return text;
+  const escaped = emphasisWord.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = text.match(new RegExp(`\\b${escaped}\\b`, "i"));
+  if (!match || match.index === undefined) return text;
+  const before = text.slice(0, match.index);
+  const word = text.slice(match.index, match.index + match[0].length);
+  const after = text.slice(match.index + match[0].length);
+  return (
+    <>
+      {before}
+      <span style={{ color: accentColor, fontWeight: 900, fontSize: "1.15em" }}>{word}</span>
+      {after}
+    </>
+  );
+}
+
 // A deterministic 0..1 pseudo-random value per integer, no Math.random -
 // used to give each scene a slightly different camera drift direction so
 // a run of "zoom in" shots back to back doesn't all push dead-center in
@@ -277,6 +300,25 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters, continuingSpeak
 
   // Soften every hard cut into a quick dip instead of an abrupt jump - the
   // single highest-impact fix for a slideshow-like, jarring edit rhythm.
+  // This is the DEFAULT ("cut") transition; `scene.transition` can opt a
+  // specific scene into a different contextual transition instead (Section
+  // 8: "do not use the same transition for every scene"). Reusing one
+  // fixed dip-fade everywhere is itself a canned-transition problem once a
+  // script is long enough, so a "flash"/"hold" scene should be rare - a
+  // handful of real reveal/dramatic-pause beats, not a new default.
+  const transitionKind = scene.transition ?? "cut";
+  // A cutaway scene is treated as the episode's climax/reveal moment - and
+  // rendered with a distinct "something has changed" variant where the
+  // illustration supports one (see ClockIllustration's `climax` prop) -
+  // when the author has explicitly marked it as a reveal via `transition`
+  // ("flash"/"hold") or named it one in `narrativePurpose`. This directly
+  // targets "duplicated clock visuals lacking meaningful action" and "the
+  // ending repeats the opening clock without a strong climax": an opening
+  // clock just ticks; a climax clock can actually stop.
+  const isClimaxCutaway =
+    scene.transition === "flash" ||
+    scene.transition === "hold" ||
+    /climax|reveal|akhir|puncak/i.test(scene.narrativePurpose ?? "");
   const cutFadeFrames = Math.max(1, Math.min(10, Math.floor(totalFrames / 4)));
   const cutFade =
     totalFrames > cutFadeFrames * 2
@@ -285,6 +327,20 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters, continuingSpeak
           extrapolateRight: "clamp",
         })
       : 1;
+  // "flash": a bright white frame-flash at the very start of the scene
+  // instead of a plain dip - reads as a sudden reveal/shock cut. "hold": a
+  // brief held black beat before the scene's content appears at all - a
+  // deliberate dramatic pause, distinct from "flash"'s energy.
+  const flashFrames = Math.min(6, Math.max(2, Math.round(fps * 0.12)));
+  const flashOpacity =
+    transitionKind === "flash"
+      ? interpolate(frame, [0, flashFrames * 0.4, flashFrames], [0, 1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })
+      : 0;
+  const holdFrames = Math.min(14, Math.max(4, Math.round(fps * 0.3)));
+  const holdBlack =
+    transitionKind === "hold"
+      ? interpolate(frame, [0, holdFrames], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })
+      : 0;
 
   const speakerNames = Array.from(new Set(scene.lines.map((l) => l.speaker))).filter(
     (name) => name !== "narrator" && characters[name]
@@ -293,7 +349,11 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters, continuingSpeak
   const activeSpeaker = scene.lines.find((l) => absoluteMs >= l.startMs && absoluteMs < l.endMs);
   const isNarratorLine = activeSpeaker?.speaker === "narrator";
   const speakerColor = activeSpeaker && !isNarratorLine ? characters[activeSpeaker.speaker]?.primary : undefined;
-  const captionFontSize = isNarratorLine ? (isPortrait ? 34 : 36) : isPortrait ? 40 : 44;
+  // Mobile-first caption sizing (Section 10 of the operating spec): the
+  // previous 34-44px range read as small and visually disconnected on an
+  // actual phone screen at arm's length - bumped up across the board,
+  // portrait (where almost all viewing happens) more than landscape.
+  const captionFontSize = isNarratorLine ? (isPortrait ? 46 : 40) : isPortrait ? 54 : 48;
 
   // A fresh little pop-in per line (not per scene) - driven off how far into
   // *this line* we are, so captions arrive with the dialogue instead of
@@ -415,7 +475,7 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters, continuingSpeak
               <div style={{ position: "absolute", inset: 0, border: `10px solid ${INK}`, boxSizing: "border-box" }} />
             </AbsoluteFill>
           ) : (
-            <CutawayIllustration kind={cutawayKind!} frame={frame} progress={progress} />
+            <CutawayIllustration kind={cutawayKind!} frame={frame} progress={progress} climax={isClimaxCutaway} />
           )}
         </AbsoluteFill>
       ) : (
@@ -634,7 +694,9 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters, continuingSpeak
                 {!isNarratorLine && (
                   <span style={{ fontWeight: 800 }}>{activeSpeaker.speaker}: </span>
                 )}
-                <span style={{ fontWeight: isNarratorLine ? 500 : 400 }}>{activeSpeaker.text}</span>
+                <span style={{ fontWeight: isNarratorLine ? 500 : 400 }}>
+                  {renderCaptionText(activeSpeaker.text, scene.emphasisWord, genre.accentColor)}
+                </span>
               </span>
 
               {!isNarratorLine && (

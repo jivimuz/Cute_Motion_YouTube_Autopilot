@@ -31,6 +31,11 @@ export interface GenrePreset {
    * reads as "dread/suspense" for horror and "comedic beat" for comedy;
    * documentary/education mostly skip this (lower value, moves on). */
   holdMul: number;
+  /** Hex color for a caption's emphasized word (see `ScriptScene.emphasisWord`
+   * and `renderCaptionText` in Scene.tsx) - genre-appropriate rather than
+   * one fixed color for every show (a warning red for horror/mystery, a
+   * bright teal for education, etc.). */
+  accentColor: string;
 }
 
 const PRESETS: Record<GenreKey, GenrePreset> = {
@@ -43,6 +48,7 @@ const PRESETS: Record<GenreKey, GenrePreset> = {
     grainOpacity: 0.07,
     cameraSpeedMul: 0.85,
     holdMul: 1.3,
+    accentColor: "#c0392b",
   },
   documentary: {
     key: "documentary",
@@ -53,6 +59,7 @@ const PRESETS: Record<GenreKey, GenrePreset> = {
     grainOpacity: 0.05,
     cameraSpeedMul: 0.8,
     holdMul: 1.0,
+    accentColor: "#2c6e8a",
   },
   education: {
     key: "education",
@@ -63,6 +70,7 @@ const PRESETS: Record<GenreKey, GenrePreset> = {
     grainOpacity: 0.0,
     cameraSpeedMul: 0.9,
     holdMul: 0.8,
+    accentColor: "#1aa08a",
   },
   comedy: {
     key: "comedy",
@@ -73,6 +81,7 @@ const PRESETS: Record<GenreKey, GenrePreset> = {
     grainOpacity: 0.0,
     cameraSpeedMul: 1.35,
     holdMul: 0.6,
+    accentColor: "#e67e22",
   },
   drama: {
     key: "drama",
@@ -83,6 +92,7 @@ const PRESETS: Record<GenreKey, GenrePreset> = {
     grainOpacity: 0.04,
     cameraSpeedMul: 0.85,
     holdMul: 1.2,
+    accentColor: "#7a4fb5",
   },
   business: {
     key: "business",
@@ -93,6 +103,7 @@ const PRESETS: Record<GenreKey, GenrePreset> = {
     grainOpacity: 0.0,
     cameraSpeedMul: 1.0,
     holdMul: 0.7,
+    accentColor: "#2d6cb5",
   },
   default: {
     key: "default",
@@ -103,6 +114,7 @@ const PRESETS: Record<GenreKey, GenrePreset> = {
     grainOpacity: 0.045,
     cameraSpeedMul: 1.0,
     holdMul: 1.0,
+    accentColor: "#d35400",
   },
 };
 

@@ -12,7 +12,9 @@
     "render:studio": "remotion studio src/render/remotion/index.ts",
     "render:still": "remotion still",
     "build": "tsc -p tsconfig.json",
-    "test:db": "tsx src/db/selftest.ts"
+    "test:db": "tsx src/db/selftest.ts",
+    "test:creative-director": "tsx src/render/creativeDirectorSelftest.ts",
+    "test": "npm run test:db && npm run test:creative-director"
   },
   "dependencies": {
     "@remotion/bundler": "4.0.286",

@@ -16,6 +16,19 @@ const execFileAsync = promisify(execFile);
  * caption track on top of the first in the same screen region. `srtFile`
  * is kept as a parameter (and still generated upstream) in case a future
  * feature wants to upload it as a separate YouTube caption track.
+ *
+ * The voice track is run through `loudnorm` (EBU R128 loudness
+ * normalization) so volume is consistent episode-to-episode regardless of
+ * how loud the source TTS happened to render, and gets a brief fade-in so
+ * the video never opens on an abrupt audio cut (a fade-OUT would need the
+ * final duration measured up front via a separate ffprobe pass - skipped
+ * here as a secondary nicety; the mux still ends cleanly via `-shortest`,
+ * it just isn't additionally faded). When `musicFile` is given, the music
+ * is ducked to a fixed -16dB relative to the voice (not a dynamic
+ * sidechain compressor - no new audio-processing dependency is pulled in
+ * for that, so this is a fixed-level duck, not one that reacts moment-to-
+ * moment to how loud the voice is - documented here rather than silently
+ * assumed to be smarter than it is).
  */
 export async function muxFinal(
   silentVideoFile: string,
@@ -25,6 +38,10 @@ export async function muxFinal(
   musicFile?: string
 ): Promise<string> {
   void srtFile;
+
+  // A short, fixed fade-in works for every clip length this pipeline
+  // produces without needing the final duration up front.
+  const FADE_SEC = 0.3;
 
   if (musicFile) {
     await execFileAsync("ffmpeg", [
@@ -36,7 +53,9 @@ export async function muxFinal(
       "-i",
       musicFile,
       "-filter_complex",
-      `[1:a]volume=1.0[voice];[2:a]volume=0.15[music];[voice][music]amix=inputs=2:duration=first[aout]`,
+      `[1:a]loudnorm=I=-16:TP=-1.5:LRA=11,afade=t=in:st=0:d=${FADE_SEC}[voice];` +
+        `[2:a]volume=0.15,afade=t=in:st=0:d=${FADE_SEC}[music];` +
+        `[voice][music]amix=inputs=2:duration=first[aout]`,
       "-map",
       "0:v",
       "-map",
@@ -57,10 +76,12 @@ export async function muxFinal(
       silentVideoFile,
       "-i",
       voiceoverFile,
+      "-filter_complex",
+      `[1:a]loudnorm=I=-16:TP=-1.5:LRA=11,afade=t=in:st=0:d=${FADE_SEC}[aout]`,
       "-map",
       "0:v",
       "-map",
-      "1:a",
+      "[aout]",
       "-c:v",
       "libx264",
       "-pix_fmt",

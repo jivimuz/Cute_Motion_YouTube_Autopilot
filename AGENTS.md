@@ -253,6 +253,9 @@ list.
          "interaction": "optional: point|together|jump - a physical beat for this scene, see below",
          "shotType": "optional: dialogue (default, character on screen) or cutaway - a full-bleed illustration shot, see below",
          "realPhotoQuery": "optional, cutaway scenes only, for stating a verified real fact (not story evidence): English search phrase for a real no-license photo, see below",
+         "emphasisWord": "optional: ONE word (must appear verbatim in this scene's dialogue/narration) to render bigger and in the channel's accent color in the caption - the word that carries the beat (a number, a name, 'berhenti'), not a whole phrase. Use sparingly - a handful per episode, not every scene.",
+         "transition": "optional: cut (default, the usual quick dip-fade), flash (bright white flash - a sudden reveal/shock cut) or hold (a brief held-black beat before the scene starts - a deliberate dramatic pause). Reserve flash/hold for a real reveal/climax beat, never routine cuts - using the same transition everywhere is itself part of the slideshow problem, so don't swing to the other extreme either.",
+         "narrativePurpose": "optional, documentation-only, never rendered: a short note on why this scene exists / what new information it delivers. Write 'climax' or 'reveal' here on the episode's actual payoff scene - the AI Creative Director review and the clock illustration's climax variant both key off this.",
          "lines": [
            { "speaker": "narrator", "text": "..." },
            { "speaker": "KOBI", "text": "...", "expression": "happy|curious|surprised|neutral" }
@@ -377,8 +380,8 @@ list.
    If something's off, fix the script now rather than saving it and relying
    on the automated checks below to catch it - they're a safety net for what
    this pass misses, not a substitute for it. `save-script`/`produce` run
-   three such automated checks right after saving (read and act on all
-   three, not just the first that appears):
+   four such automated checks right after saving (read and act on all four,
+   not just the first that appears):
    - **Illustration coverage** - cutaway ratio/spacing, per-scene cutaway-
      kind list, and topic-diagram coverage (details above).
    - **Location flow check** - whether backdrop changes read as a planned
@@ -386,11 +389,39 @@ list.
    - **Scene variety/pacing check** - repeated camera movement/lighting
      runs and (once the script has any character scenes) whether any
      interaction beats exist at all (`src/render/sceneVarietyCheck.ts`).
-   None of these three guarantee good pacing or storytelling on their own -
+   - **AI Creative Director review** - a deterministic, scene-specific
+     storytelling/visual/motion/editing pass (`src/render/creativeDirector.ts`)
+     that names the actual scene number and problem instead of generic
+     advice: catches the ending repeating the opening cutaway with no
+     escalation (**critical** - blocks `produce` outright, the same as a
+     compliance block), two scenes restating the same point, back-to-back
+     identical cutaway kinds, long static scenes with no camera movement,
+     and a "surprised" emphasis line with no camera reaction. This is NOT a
+     multimodal/visual-AI review - no such provider is configured for this
+     pipeline - it only reasons over the script/storyboard data, same as
+     the other three checks; the pixel-level equivalent (is the opening
+     frame actually too dark, are there duplicate rendered frames) runs
+     AFTER rendering - see "Automated video QA" below.
+   None of these four guarantee good pacing or storytelling on their own -
    they catch the specific, mechanical repetition each one is named for.
    Treat a clean report as "no obvious mechanical problem found", not as
    "this script is good" - your own self-QA pass above is what actually
    judges that.
+
+   **Automated video QA (post-render, `produce` only).** After the final
+   video is muxed, `produce` runs `src/render/videoQA.ts` on the ACTUAL
+   rendered `final.mp4` - real ffmpeg/ffprobe analysis of the real pixels
+   and audio (black frames, especially an excessively dark opening; frozen/
+   duplicate frames; audio silence/clipping; wrong orientation/dimensions;
+   caption-length overflow against a reading-speed budget), not a repeat of
+   the script-level checks above and not a claim that an AI "watched" the
+   video - no vision-capable provider is wired in, so every check here is a
+   measurable, deterministic signal. Writes `qa_report.json` next to
+   `final.mp4` with both this and the Creative Director's findings. A
+   REJECTED result (the file failed to decode, is empty, or has the wrong
+   orientation) blocks `produce`/`publish` from continuing, the same as a
+   compliance or Creative Director REJECTED; NEEDS_REVISION only warns and
+   logs, like the script-level checks.
 
    **Orientation and target length.** `--type` fully controls both,
    automatically — nothing else to set:

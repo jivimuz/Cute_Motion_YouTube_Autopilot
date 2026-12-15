@@ -22,6 +22,13 @@ interface CutawayProps {
   /** 0..1 across the scene's duration - drives the slow Ken Burns push so a
    * long cutaway doesn't sit perfectly static. */
   progress: number;
+  /** True when this cutaway is the episode's reveal/climax beat (see
+   * Scene.tsx's `isClimaxCutaway`) rather than a routine evidence shot. A
+   * handful of illustrations (currently the clock) render a distinctly
+   * different, higher-stakes variant when this is set, so re-using the
+   * same object at the opening and the climax doesn't look like the exact
+   * same shot twice. Illustrations with no climax variant simply ignore it. */
+  climax?: boolean;
 }
 
 // A gentle, continuous push-in (never a pull-out - a cutaway is "look
@@ -73,31 +80,69 @@ function OldPhoto({ frame, progress }: { frame: number; progress: number }) {
   );
 }
 
+// A soft torn-paper edge instead of a perfectly straight border - the
+// biggest single giveaway that the old Newspaper read as a flat template
+// rather than an aged physical object.
+function tornEdgePath(x: number, y: number, w: number, h: number, seed: number): string {
+  const jag = 10;
+  const pts: string[] = [`M ${x} ${y}`];
+  const steps = 24;
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const edge = t < 0.25 ? "top" : t < 0.5 ? "right" : t < 0.75 ? "bottom" : "left";
+    const local = (t % 0.25) / 0.25;
+    const wob = Math.sin(seed + i * 1.7) * jag;
+    let px = x, py = y;
+    if (edge === "top") { px = x + local * w; py = y + wob; }
+    else if (edge === "right") { px = x + w + wob; py = y + local * h; }
+    else if (edge === "bottom") { px = x + w - local * w; py = y + h + wob; }
+    else { px = x - wob; py = y + h - local * h; }
+    pts.push(`L ${px.toFixed(1)} ${py.toFixed(1)}`);
+  }
+  return pts.join(" ") + " Z";
+}
+
 function Newspaper({ frame, progress }: { frame: number; progress: number }) {
   const scale = kenBurnsScale(progress);
   return (
     <g>
       <rect width={1920} height={1080} fill="#c9bb98" />
       <g transform={`translate(960 540) scale(${scale}) translate(-960 -540)`}>
-        <rect x={360} y={70} width={1200} height={940} fill="#ece2c6" stroke={INK} strokeWidth={8} transform="rotate(-1.5 960 540)" />
+        {/* A faint second, duller page peeking out from underneath gives
+            the clipping actual depth instead of one flat rectangle. */}
+        <path d={tornEdgePath(375, 85, 1180, 920, 11)} fill="#d8cca3" opacity={0.6} transform="rotate(1.2 960 540)" />
+        <path d={tornEdgePath(360, 70, 1200, 940, 3)} fill="#ece2c6" stroke={INK} strokeWidth={6} transform="rotate(-1.5 960 540)" />
         <g transform="rotate(-1.5 960 540)">
           <text x={960} y={190} textAnchor="middle" fontFamily="Georgia, serif" fontWeight={900} fontSize={64} fill={INK}>
             WARTA KOTA
           </text>
           <line x1={420} y1={225} x2={1500} y2={225} stroke={INK} strokeWidth={5} />
-          <rect x={420} y={260} width={430} height={300} fill="#9a9280" />
-          <rect x={420} y={260} width={430} height={300} fill="none" stroke={INK} strokeWidth={5} />
+          {/* A recognizable photo silhouette (a figure against a horizon)
+              instead of a plain dot-grid halftone block - reads as "this is
+              really a newspaper photo", not a gray placeholder swatch. */}
+          <g clipPath="url(#newsPhotoClip)">
+            <rect x={420} y={260} width={430} height={300} fill="#b8ae94" />
+            <rect x={420} y={430} width={430} height={130} fill="#9a9280" />
+            <path d="M560 350 Q 620 250 690 350 L 690 560 L 560 560 Z" fill="#5c5546" />
+            <circle cx={620} cy={330} r={34} fill="#5c5546" />
+          </g>
+          <clipPath id="newsPhotoClip">
+            <rect x={420} y={260} width={430} height={300} />
+          </clipPath>
           {Array.from({ length: 8 }).map((_, r) =>
             Array.from({ length: 11 }).map((_, c) => (
-              <circle key={`${r}-${c}`} cx={440 + c * 38} cy={282 + r * 36} r={6} fill={(r + c) % 2 === 0 ? "#6b6454" : "#c7c0ac"} />
+              <circle key={`${r}-${c}`} cx={440 + c * 38} cy={282 + r * 36} r={2.5} fill="#2c2718" opacity={0.25} />
             ))
           )}
+          <rect x={420} y={260} width={430} height={300} fill="none" stroke={INK} strokeWidth={5} />
           {[300, 340, 380, 420, 460, 500].map((y, i) => (
             <rect key={i} x={890} y={y} width={560 - (i % 2) * 90} height={18} fill={INK} opacity={0.82} />
           ))}
           {Array.from({ length: 9 }).map((_, row) => (
             <rect key={row} x={420} y={600 + row * 34} width={1080 - (row % 3) * 120} height={14} fill={INK} opacity={0.55} />
           ))}
+          {/* A coffee-ring stain breaks the flat, pristine-template look. */}
+          <circle cx={1280} cy={720} r={70} fill="none" stroke="#5c3a1e" strokeWidth={10} opacity={0.22} />
         </g>
       </g>
       <DustMotes frame={frame} count={10} color="#3a3224" opacity={0.15} />
@@ -105,26 +150,58 @@ function Newspaper({ frame, progress }: { frame: number; progress: number }) {
   );
 }
 
+// Builds one handwritten "line" out of several variable-width word-shaped
+// squiggles with gaps between them (instead of one continuous wavy path) -
+// reads as actual cursive words at a glance rather than empty decoration,
+// and a line can end early mid-row the way a real sentence would.
+function handwrittenLine(x: number, y: number, maxWidth: number, seed: number): string {
+  const segments: string[] = [];
+  let cursor = x;
+  let i = 0;
+  while (cursor < x + maxWidth) {
+    const wordWidth = 40 + ((Math.sin(seed + i * 2.3) + 1) / 2) * 90;
+    if (cursor + wordWidth > x + maxWidth && i > 0) break;
+    const bumps = Math.max(1, Math.round(wordWidth / 30));
+    let d = `M ${cursor.toFixed(1)} ${y}`;
+    for (let b = 1; b <= bumps; b++) {
+      const bx = cursor + (wordWidth * b) / bumps;
+      const by = y + (b % 2 === 0 ? -10 : 10) * (0.6 + 0.4 * Math.sin(seed + b));
+      d += ` Q ${(cursor + (wordWidth * (b - 0.5)) / bumps).toFixed(1)} ${by.toFixed(1)} ${bx.toFixed(1)} ${y}`;
+    }
+    segments.push(d);
+    cursor += wordWidth + 22;
+    i++;
+  }
+  return segments.join(" ");
+}
+
 function HandwrittenNote({ frame, progress }: { frame: number; progress: number }) {
   const scale = kenBurnsScale(progress);
   const flicker = 0.85 + 0.15 * Math.sin(frame / 6);
+  const lineYs = Array.from({ length: 13 }, (_, i) => 240 + i * 48);
   return (
     <g>
       <rect width={1920} height={1080} fill="#1c140c" />
       <g transform={`translate(960 540) scale(${scale}) translate(-960 -540)`}>
         <rect x={560} y={140} width={800} height={800} rx={6} fill="#efe3c4" stroke={INK} strokeWidth={8} transform="rotate(1 960 540)" />
         <g transform="rotate(1 960 540)" opacity={0.85}>
-          {Array.from({ length: 13 }).map((_, i) => (
+          {lineYs.map((y, i) => (
             <path
               key={i}
-              d={`M 610 ${240 + i * 48} q 60 -14 120 0 t 120 0 t 120 0 t 120 0 t 120 0`}
+              d={handwrittenLine(610, y, i === lineYs.length - 1 ? 260 : 700, i * 7.1)}
               fill="none"
               stroke="#2c2416"
               strokeWidth={4}
               strokeLinecap="round"
-              opacity={i === 12 ? 0.5 : 0.9}
+              opacity={i === lineYs.length - 1 ? 0.5 : 0.9}
             />
           ))}
+          {/* A crossed-out line - the narrator's subject changed their mind
+              mid-sentence, a small human detail an empty wavy-line row
+              never conveyed. */}
+          <line x1={610} y1={lineYs[4] - 2} x2={1050} y2={lineYs[4] + 4} stroke="#2c2416" strokeWidth={5} opacity={0.75} />
+          {/* An ink blot - physical wear, not a sterile template. */}
+          <ellipse cx={1240} cy={720} rx={22} ry={16} fill="#1a1410" opacity={0.6} transform="rotate(-20 1240 720)" />
         </g>
       </g>
       <radialGradient id="candleLight" cx="35%" cy="55%" r="60%">
@@ -144,11 +221,25 @@ function HandwrittenNote({ frame, progress }: { frame: number; progress: number 
 function MapIllustration({ frame, progress }: { frame: number; progress: number }) {
   const scale = kenBurnsScale(progress);
   const dashOffset = 400 - progress * 400;
+  // Clustered multi-tone blobs read as hills/city blocks at a glance,
+  // giving the map actual terrain instead of a flat tan rectangle with
+  // lines on it - and they sit at a slightly different parallax depth
+  // (half the Ken Burns push) than the route/pins on top of them, which
+  // is what makes it a layered environment rather than a basic diagram.
+  const terrainScale = 1 + 0.07 * progress * 0.5;
   return (
     <g>
       <rect width={1920} height={1080} fill="#d9c79a" />
       <g transform={`translate(960 540) scale(${scale}) translate(-960 -540)`}>
-        <rect x={340} y={100} width={1240} height={880} fill="#e8d9ae" stroke={INK} strokeWidth={8} />
+        <path d={tornEdgePath(330, 90, 1260, 900, 5)} fill="#c9b588" opacity={0.7} />
+        <rect x={340} y={100} width={1240} height={880} fill="#e8d9ae" stroke={INK} strokeWidth={6} />
+        <g transform={`translate(960 540) scale(${terrainScale}) translate(-960 -540)`} opacity={0.45}>
+          {[[520, 420, 90], [640, 480, 60], [1250, 380, 100], [1350, 460, 55], [780, 780, 70], [1050, 820, 50]].map(
+            ([x, y, r], i) => (
+              <ellipse key={i} cx={x} cy={y} rx={r} ry={r * 0.55} fill={i % 2 === 0 ? "#b9a56f" : "#cdbb87"} />
+            )
+          )}
+        </g>
         <path d="M400 200 Q700 500 500 800 T900 950" fill="none" stroke="#9c8a5e" strokeWidth={6} opacity={0.5} />
         <path d="M1400 180 Q1200 450 1450 700 T1300 950" fill="none" stroke="#9c8a5e" strokeWidth={6} opacity={0.5} />
         {[[520, 260], [1200, 320], [700, 700], [1150, 820]].map(([x, y], i) => (
@@ -170,6 +261,16 @@ function MapIllustration({ frame, progress }: { frame: number; progress: number 
           <path d="M0 0 C -30 -20 -30 -60 0 -70 C 30 -60 30 -20 0 0 Z" fill="#c0392b" stroke={INK} strokeWidth={4} />
           <circle cx={0} cy={-45} r={10} fill="#fff" />
         </g>
+        {/* A compass rose - the one prop that unmistakably reads "map", not
+            "diagram with some lines on it". */}
+        <g transform="translate(480 860)" opacity={0.85}>
+          <circle r={55} fill="none" stroke={INK} strokeWidth={4} />
+          <path d="M0 -50 L12 0 L0 50 L-12 0 Z" fill={INK} />
+          <path d="M-50 0 L0 12 L50 0 L0 -12 Z" fill="#8a7a50" />
+          <text x={0} y={-62} textAnchor="middle" fontFamily="Georgia, serif" fontWeight={700} fontSize={22} fill={INK}>
+            N
+          </text>
+        </g>
       </g>
       <radialGradient id="mapVign" cx="50%" cy="45%" r="75%">
         <stop offset="55%" stopColor="#000" stopOpacity={0} />
@@ -180,11 +281,24 @@ function MapIllustration({ frame, progress }: { frame: number; progress: number 
   );
 }
 
-function ClockIllustration({ frame, progress }: { frame: number; progress: number }) {
+function ClockIllustration({ frame, progress, climax }: { frame: number; progress: number; climax?: boolean }) {
   const scale = kenBurnsScale(progress);
-  const secondAngle = (frame * 6) % 360;
+  // Default (opening/mid-episode) behaviour: an ordinary ticking clock,
+  // unchanged. Climax variant: the second hand visibly SLOWS and STOPS
+  // dead partway through the shot instead of ticking the whole time -
+  // "meaningful action" instead of a duplicated static ticking clock, and
+  // visually distinct from an opening appearance of the same object.
+  const stopProgress = Math.min(1, progress / 0.6); // fully stopped by 60% into the shot
+  const secondAngle = climax
+    ? (frame * 6 * (1 - stopProgress)) % 360
+    : (frame * 6) % 360;
   const minuteAngle = 330 + progress * 10;
   const hourAngle = 20 + progress * 2;
+  const isStopped = climax && stopProgress >= 1;
+  // A crack spidering across the face and dust sifting down once stopped -
+  // the kind of detail that reads as "something happened here", not a
+  // repeated shot of the same prop.
+  const crackOpacity = climax ? Math.max(0, (stopProgress - 0.5) * 2) : 0;
   return (
     <g>
       <rect width={1920} height={1080} fill="#14101d" />
@@ -212,16 +326,33 @@ function ClockIllustration({ frame, progress }: { frame: number; progress: numbe
           <line x1={0} y1={20} x2={0} y2={-230} stroke="#e8e2f7" strokeWidth={9} strokeLinecap="round" />
         </g>
         <g transform={`rotate(${secondAngle})`}>
-          <line x1={0} y1={40} x2={0} y2={-260} stroke="#c0392b" strokeWidth={4} strokeLinecap="round" />
+          <line
+            x1={0}
+            y1={40}
+            x2={0}
+            y2={-260}
+            stroke={isStopped ? "#8a2f20" : "#c0392b"}
+            strokeWidth={4}
+            strokeLinecap="round"
+          />
         </g>
         <circle r={14} fill="#cfc6e8" stroke={INK} strokeWidth={4} />
+        {climax && (
+          <path
+            d="M 20 -40 L 70 -140 L 40 -220 L 110 -290"
+            fill="none"
+            stroke="#0b0812"
+            strokeWidth={5}
+            opacity={crackOpacity}
+          />
+        )}
       </g>
       <radialGradient id="clockVign" cx="50%" cy="45%" r="70%">
         <stop offset="45%" stopColor="#000" stopOpacity={0} />
         <stop offset="100%" stopColor="#000" stopOpacity={0.7} />
       </radialGradient>
       <rect width={1920} height={1080} fill="url(#clockVign)" />
-      <DustMotes frame={frame} count={20} opacity={0.3} />
+      <DustMotes frame={frame} count={20} opacity={isStopped ? 0.55 : 0.3} />
     </g>
   );
 }
@@ -411,7 +542,7 @@ function GenericSpotlight({ frame, progress }: { frame: number; progress: number
   );
 }
 
-const CUTAWAY_RENDERERS: Record<CutawayKind, React.FC<{ frame: number; progress: number }>> = {
+const CUTAWAY_RENDERERS: Record<CutawayKind, React.FC<{ frame: number; progress: number; climax?: boolean }>> = {
   oldPhoto: OldPhoto,
   newspaper: Newspaper,
   handwrittenNote: HandwrittenNote,
@@ -425,7 +556,7 @@ const CUTAWAY_RENDERERS: Record<CutawayKind, React.FC<{ frame: number; progress:
   generic: GenericSpotlight,
 };
 
-export const CutawayIllustration: React.FC<CutawayProps> = ({ kind, frame, progress }) => {
+export const CutawayIllustration: React.FC<CutawayProps> = ({ kind, frame, progress, climax }) => {
   const Renderer = CUTAWAY_RENDERERS[kind] ?? GenericSpotlight;
   return (
     // "slice" (CSS object-fit: cover's SVG equivalent) crops to fill a
@@ -435,7 +566,7 @@ export const CutawayIllustration: React.FC<CutawayProps> = ({ kind, frame, progr
     // ~20% of scenes, but exactly the "poor footage" problem again once a
     // no-character script makes every single scene a cutaway.
     <svg viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice" width="100%" height="100%" style={{ position: "absolute", inset: 0 }}>
-      <Renderer frame={frame} progress={progress} />
+      <Renderer frame={frame} progress={progress} climax={climax} />
     </svg>
   );
 };

@@ -27,8 +27,11 @@ import { runLocationFlowCheck } from "../render/locationFlowCheck.js";
 import { runSceneVarietyCheck } from "../render/sceneVarietyCheck.js";
 import { fetchStockPhoto } from "../render/stockPhoto.js";
 import { runDurationCheck } from "../render/durationCheck.js";
-import { runDeviceAuthFlow, hasStoredToken } from "../youtube/auth.js";
+import { runCreativeDirectorReview } from "../render/creativeDirector.js";
+import { runVideoQA } from "../render/videoQA.js";
+import { runDeviceAuthFlow, hasStoredToken, getAuthorizedClient } from "../youtube/auth.js";
 import { uploadVideo } from "../youtube/upload.js";
+import { fetchVideoStats } from "../youtube/analytics.js";
 import { setPublicationStatus } from "../db/repo.js";
 import type { CharacterVisual } from "../render/remotion/Scene.js";
 import type { Expression } from "../render/remotion/characters/Character.js";
@@ -176,6 +179,14 @@ program
     console.log(`\nScene variety/pacing check: ${sceneVarietyCheck.status}`);
     sceneVarietyCheck.notes.forEach((n) => console.log(`  ${n}`));
 
+    const creativeDirector = runCreativeDirectorReview(script);
+    console.log(`\nAI Creative Director review: ${creativeDirector.status}`);
+    creativeDirector.notes.forEach((n) => console.log(`  ${n}`));
+    for (const f of creativeDirector.findings) {
+      console.log(`  [${f.severity}/${f.category}] scene ${f.sceneNumber}: ${f.problem}`);
+      console.log(`    -> ${f.correction}`);
+    }
+
     console.log(JSON.stringify(getContent(content.content_id), null, 2));
   });
 
@@ -265,6 +276,28 @@ async function runProduce(contentId: string, opts: ProduceOptions) {
   console.log(`Scene variety/pacing check: ${sceneVarietyCheck.status}`);
   sceneVarietyCheck.notes.forEach((n) => console.log(`  ${n}`));
 
+  // AI Creative Director: a deterministic, scene-specific storytelling/
+  // visual/motion/editing review that runs on the real storyboard before
+  // anything is rendered (see src/render/creativeDirector.ts for what it
+  // actually checks and why it's deterministic rather than a vague
+  // "make it better" pass). REJECTED (a critical finding - e.g. the ending
+  // literally repeating the opening cutaway) halts production the same
+  // way a compliance block does; NEEDS_REVISION only warns and continues,
+  // matching how every other check in this pipeline already behaves.
+  const creativeDirector = runCreativeDirectorReview(script);
+  console.log(`\nAI Creative Director review: ${creativeDirector.status}`);
+  creativeDirector.notes.forEach((n) => console.log(`  ${n}`));
+  for (const f of creativeDirector.findings) {
+    console.log(`  [${f.severity}/${f.category}] scene ${f.sceneNumber}: ${f.problem}`);
+    console.log(`    -> ${f.correction}`);
+  }
+  if (creativeDirector.status === "REJECTED") {
+    updateContent(content.content_id, { production_status: "failed" });
+    throw new ProduceBlockedError(
+      "REJECTED by the AI Creative Director review - a critical storytelling/visual issue (see findings above) must be fixed in the script before producing. Rewrite the flagged scene(s) and re-run."
+    );
+  }
+
   const outDir = path.resolve(opts.dataDir, "render", content.content_id);
   fs.mkdirSync(outDir, { recursive: true });
 
@@ -334,6 +367,21 @@ async function runProduce(contentId: string, opts: ProduceOptions) {
     console.log(`  plain mid-scene thumbnail (pass --thumbnail-text for a CTR-oriented one): ${thumbnail}`);
   }
 
+  console.log("STEP 10 - automated video QA...");
+  const videoQA = await runVideoQA(finalVideo, timeline.srtFile, content.content_type);
+  console.log(`Video QA: ${videoQA.status}`);
+  videoQA.checks.forEach((c) => console.log(`  [${c.status}] ${c.name}: ${c.detail}`));
+  fs.writeFileSync(path.join(outDir, "qa_report.json"), JSON.stringify({ creativeDirector, videoQA }, null, 2));
+  if (videoQA.status === "REJECTED") {
+    // A real decode/dimension/empty-output failure - not just a stylistic
+    // warning - so this one DOES block, mirroring the compliance check.
+    // NEEDS_REVISION, like every other check here, only warns and logs.
+    updateContent(content.content_id, { production_status: "failed" });
+    throw new ProduceBlockedError(
+      "REJECTED by automated video QA - the rendered file itself is broken (failed to decode, wrong dimensions, or empty). See qa_report.json. Nothing will be uploaded."
+    );
+  }
+
   updateContent(content.content_id, { production_status: "ready" });
   logHistory({ channel_id: channel.channel_id, content_id: content.content_id, event: "produced", detail: finalVideo });
   console.log("\nProduction complete. production_status=ready, compliance_status=" + compliance.status);
@@ -348,6 +396,8 @@ async function runProduce(contentId: string, opts: ProduceOptions) {
     sceneVarietyCheck: sceneVarietyCheck.status,
     locationFlowCheck: locationFlowCheck.status,
     durationCheck: durationCheck.status,
+    creativeDirectorStatus: creativeDirector.status,
+    videoQAStatus: videoQA.status,
   };
 }
 
@@ -691,6 +741,40 @@ program
 
     console.log("\n=== final report ===");
     console.log(JSON.stringify(buildReport(content.content_id), null, 2));
+    closeDb();
+  });
+
+program
+  .command("analytics")
+  .description(
+    "Fetch current views/likes/comments for a published piece of content and log them to production_history " +
+      "(Section 12 - foundational only: see src/youtube/analytics.ts for exactly what this does and does not " +
+      "cover; true CTR/impressions/retention need a YouTube Analytics API scope not yet authorized)."
+  )
+  .requiredOption("--content-id <id>")
+  .action(async (opts) => {
+    const content = getContent(opts.contentId);
+    if (!content) {
+      console.error(`content not found: ${opts.contentId}`);
+      process.exit(1);
+    }
+    if (!content.youtube_video_id) {
+      console.error(`content ${opts.contentId} has no youtube_video_id yet - it hasn't been uploaded.`);
+      process.exit(1);
+    }
+    if (!hasStoredToken()) {
+      console.error("No YouTube token found - run `cutemotion youtube-device-auth` first.");
+      process.exit(1);
+    }
+    const auth = getAuthorizedClient();
+    const stats = await fetchVideoStats(auth, content.youtube_video_id);
+    console.log(JSON.stringify(stats, null, 2));
+    logHistory({
+      channel_id: content.channel_id,
+      content_id: content.content_id,
+      event: "analytics_snapshot",
+      detail: JSON.stringify(stats),
+    });
     closeDb();
   });
 
