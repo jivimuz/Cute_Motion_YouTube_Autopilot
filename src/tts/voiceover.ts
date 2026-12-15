@@ -19,6 +19,13 @@ export interface ScriptLine {
 export interface ScriptScene {
   sceneNumber: number;
   environment?: string;
+  /** The director's deliberate storyboard choice for this scene's framing -
+   * one of: wide|medium|closeup|lowAngle|dutchTilt|sideLeft|sideRight (see
+   * AGENTS.md's storyboard step and `pickShot`/`shotFraming` in
+   * `Scene.tsx`). Overrides the automatic per-scene heuristic when set to
+   * a recognized value; leave unset to let the renderer choose. This is
+   * the shot *choice* (which angle/framing); `cameraMovement` below is the
+   * motion *within* that choice (zoom/pan), not a substitute for it. */
   cameraAngle?: string;
   cameraMovement?: string;
   lighting?: string;

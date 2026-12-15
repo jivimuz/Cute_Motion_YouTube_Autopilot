@@ -4,10 +4,17 @@ import { Character, type Expression } from "./characters/Character";
 import type { CharacterVisual } from "./Scene";
 import { SceneBackground, pickSkyGradient } from "./Background";
 import { ConceptIllustration, pickConcept } from "./illustrations/Concept";
+import { CutawayIllustration, pickCutaway } from "./illustrations/Cutaway";
 
 export type ThumbnailProps = {
-  character: CharacterVisual;
-  expression: Expression;
+  /** Pass `null` (not `undefined` - Remotion's inputProps are JSON-
+   * serialized, which drops an `undefined` key entirely and falls back to
+   * the composition's hardcoded `defaultProps.character`, silently
+   * un-hiding a character) for a character-less, illustration-only
+   * thumbnail - the channel's no-character "full cerita dan ilustrasi"
+   * mode (see AGENTS.md). */
+  character?: CharacterVisual | null;
+  expression?: Expression;
   environment?: string;
   background?: string;
   lighting?: string;
@@ -37,11 +44,17 @@ export const Thumbnail: React.FC<ThumbnailProps> = ({
   const { width, height } = useVideoConfig();
   const frame = useCurrentFrame();
   const skyStops = pickSkyGradient(lighting);
+  const hasCharacter = !!character;
   // Same topic/concept detection the video itself uses (see Scene.tsx's
   // conceptText) - if the title/story is about something this renderer has
   // a diagram for (a wilting flower, a rainbow, an animal...), the
   // thumbnail shows it too instead of only the character and caption.
   const concept = pickConcept(`${environment ?? ""} ${background ?? ""} ${text}`);
+  // Character-less "full cerita dan ilustrasi" thumbnail: the same
+  // full-bleed "evidence" illustration a cutaway scene would show (old
+  // photo/newspaper/map/clock/...), picked from the same text, fills the
+  // whole frame as the backdrop instead of a character bursting off it.
+  const cutawayKind = hasCharacter ? undefined : pickCutaway(`${environment ?? ""} ${background ?? ""} ${text}`);
 
   // Tuned directly against the two real canvas sizes Root.tsx now hands
   // this composition: 1920x1080 landscape (same resolution as the actual
@@ -74,45 +87,53 @@ export const Thumbnail: React.FC<ThumbnailProps> = ({
   return (
     <AbsoluteFill style={{ overflow: "hidden" }}>
       <div style={{ position: "absolute", inset: -40, filter: "saturate(1.15)" }}>
-        <SceneBackground environment={environment} background={background} lighting={lighting} skyStops={skyStops} />
+        {hasCharacter ? (
+          <SceneBackground environment={environment} background={background} lighting={lighting} skyStops={skyStops} />
+        ) : (
+          <CutawayIllustration kind={cutawayKind!} frame={frame} progress={0.45} />
+        )}
       </div>
 
-      {/* comic-style sunburst radiating from behind the character - gives
-          the subject energy/pop instead of sitting flat on the scenery */}
-      <div
-        style={{
-          position: "absolute",
-          left: "50%",
-          bottom: 0,
-          width: burstSize,
-          height: burstSize,
-          transform: "translate(-50%, 30%)",
-          background:
-            "repeating-conic-gradient(from 0deg, rgba(255,255,255,0.24) 0deg 8deg, rgba(255,255,255,0) 8deg 16deg)",
-          WebkitMaskImage: "radial-gradient(circle, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.5) 55%, rgba(0,0,0,0) 82%)",
-          maskImage: "radial-gradient(circle, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.5) 55%, rgba(0,0,0,0) 82%)",
-          borderRadius: "50%",
-        }}
-      />
+      {hasCharacter && (
+        <>
+          {/* comic-style sunburst radiating from behind the character - gives
+              the subject energy/pop instead of sitting flat on the scenery */}
+          <div
+            style={{
+              position: "absolute",
+              left: "50%",
+              bottom: 0,
+              width: burstSize,
+              height: burstSize,
+              transform: "translate(-50%, 30%)",
+              background:
+                "repeating-conic-gradient(from 0deg, rgba(255,255,255,0.24) 0deg 8deg, rgba(255,255,255,0) 8deg 16deg)",
+              WebkitMaskImage: "radial-gradient(circle, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.5) 55%, rgba(0,0,0,0) 82%)",
+              maskImage: "radial-gradient(circle, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.5) 55%, rgba(0,0,0,0) 82%)",
+              borderRadius: "50%",
+            }}
+          />
 
-      {/* a glowing accent ring behind the subject - a classic viral-thumbnail
-          "spotlight" cue that gives the character a focal badge to pop out
-          of, instead of just sitting on the plain scene background */}
-      <div
-        style={{
-          position: "absolute",
-          left: "50%",
-          bottom: height * 0.02,
-          width: burstSize * 0.52,
-          height: burstSize * 0.52,
-          transform: "translate(-50%, 15%)",
-          borderRadius: "50%",
-          border: `${Math.round(burstSize * 0.012)}px solid rgba(255,255,255,0.6)`,
-          boxShadow: "0 0 50px rgba(255,214,10,0.5)",
-        }}
-      />
+          {/* a glowing accent ring behind the subject - a classic viral-thumbnail
+              "spotlight" cue that gives the character a focal badge to pop out
+              of, instead of just sitting on the plain scene background */}
+          <div
+            style={{
+              position: "absolute",
+              left: "50%",
+              bottom: height * 0.02,
+              width: burstSize * 0.52,
+              height: burstSize * 0.52,
+              transform: "translate(-50%, 15%)",
+              borderRadius: "50%",
+              border: `${Math.round(burstSize * 0.012)}px solid rgba(255,255,255,0.6)`,
+              boxShadow: "0 0 50px rgba(255,214,10,0.5)",
+            }}
+          />
+        </>
+      )}
 
-      {/* vignette so bright backgrounds don't fight the text/character for attention */}
+      {/* vignette so bright backgrounds don't fight the text/illustration for attention */}
       <AbsoluteFill
         style={{
           background: "radial-gradient(ellipse at 50% 62%, rgba(0,0,0,0) 42%, rgba(0,0,0,0.4) 100%)",
@@ -155,7 +176,7 @@ export const Thumbnail: React.FC<ThumbnailProps> = ({
         </span>
       </div>
 
-      {concept !== "none" && (
+      {hasCharacter && concept !== "none" && (
         <ConceptIllustration
           kind={concept}
           frame={frame}
@@ -171,36 +192,38 @@ export const Thumbnail: React.FC<ThumbnailProps> = ({
         />
       )}
 
-      <div
-        style={{
-          position: "absolute",
-          top: textZoneHeight,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          display: "flex",
-          alignItems: "flex-end",
-          justifyContent: "center",
-          paddingBottom: height * 0.03,
-        }}
-      >
+      {hasCharacter && (
         <div
           style={{
-            transform: `scale(${charScale}) rotate(-3deg)`,
-            transformOrigin: "center bottom",
-            filter: "drop-shadow(0 0 32px rgba(255,255,255,0.5))",
+            position: "absolute",
+            top: textZoneHeight,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            display: "flex",
+            alignItems: "flex-end",
+            justifyContent: "center",
+            paddingBottom: height * 0.03,
           }}
         >
-          <Character
-            primary={character.primary}
-            secondary={character.secondary}
-            shape={character.shape}
-            expression={expression}
-            isSpeaking
-            thumbnailBoost
-          />
+          <div
+            style={{
+              transform: `scale(${charScale}) rotate(-3deg)`,
+              transformOrigin: "center bottom",
+              filter: "drop-shadow(0 0 32px rgba(255,255,255,0.5))",
+            }}
+          >
+            <Character
+              primary={character!.primary}
+              secondary={character!.secondary}
+              shape={character!.shape}
+              expression={expression ?? "surprised"}
+              isSpeaking
+              thumbnailBoost
+            />
+          </div>
         </div>
-      </div>
+      )}
 
       <div
         style={{

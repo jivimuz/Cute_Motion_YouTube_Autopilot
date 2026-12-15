@@ -428,7 +428,13 @@ const CUTAWAY_RENDERERS: Record<CutawayKind, React.FC<{ frame: number; progress:
 export const CutawayIllustration: React.FC<CutawayProps> = ({ kind, frame, progress }) => {
   const Renderer = CUTAWAY_RENDERERS[kind] ?? GenericSpotlight;
   return (
-    <svg viewBox="0 0 1920 1080" width="100%" height="100%" style={{ position: "absolute", inset: 0 }}>
+    // "slice" (CSS object-fit: cover's SVG equivalent) crops to fill a
+    // portrait Short's 1080x1920 canvas instead of the default "meet"
+    // behavior, which would letterbox this 1920x1080-drawn illustration
+    // with black bars top and bottom - invisible when cutaways were a rare
+    // ~20% of scenes, but exactly the "poor footage" problem again once a
+    // no-character script makes every single scene a cutaway.
+    <svg viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice" width="100%" height="100%" style={{ position: "absolute", inset: 0 }}>
       <Renderer frame={frame} progress={progress} />
     </svg>
   );

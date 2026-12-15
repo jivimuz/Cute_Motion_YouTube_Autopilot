@@ -309,14 +309,11 @@ async function runProduce(contentId: string, opts: ProduceOptions) {
   console.log("STEP 9 - thumbnail...");
   const thumbnail = path.join(outDir, "thumbnail.png");
   if (opts.thumbnailText) {
-    const charName = opts.thumbnailCharacter ?? pickMostFrequentSpeaker(script, characters) ?? Object.keys(characters)[0];
-    if (!charName || !characters[charName]) {
-      throw new Error(`no character available to feature on the thumbnail (looked for: ${opts.thumbnailCharacter ?? "auto"})`);
-    }
+    const charName = opts.thumbnailCharacter ?? pickMostFrequentSpeaker(script, characters);
     const firstScene = script.scenes[0];
     await renderViralThumbnail(
       {
-        character: characters[charName],
+        character: charName && characters[charName] ? characters[charName] : null,
         expression: opts.thumbnailExpression,
         environment: firstScene?.environment,
         background: firstScene?.background,
@@ -326,7 +323,11 @@ async function runProduce(contentId: string, opts: ProduceOptions) {
       thumbnail,
       content.content_type
     );
-    console.log(`  viral thumbnail (featuring ${charName}): ${thumbnail}`);
+    console.log(
+      charName && characters[charName]
+        ? `  viral thumbnail (featuring ${charName}): ${thumbnail}`
+        : `  viral thumbnail (illustration-only, no character): ${thumbnail}`
+    );
   } else {
     const midpointMs = script.scenes.length > 1 ? timeline.scenes[Math.floor(timeline.scenes.length / 2)].startMs + 200 : 200;
     await renderThumbnail(timeline, characters, midpointMs, thumbnail, content.content_type, channel.niche);
@@ -391,18 +392,14 @@ program
     const channel = getChannel(content.channel_id)!;
     const characters = loadCharacterVisuals(channel.channel_id);
     const script: Script = JSON.parse(content.script!);
-    const charName = opts.character ?? pickMostFrequentSpeaker(script, characters) ?? Object.keys(characters)[0];
-    if (!charName || !characters[charName]) {
-      console.error(`no character available to feature on the thumbnail (looked for: ${opts.character ?? "auto"})`);
-      process.exit(1);
-    }
+    const charName = opts.character ?? pickMostFrequentSpeaker(script, characters);
     const firstScene = script.scenes[0];
     const outFile = opts.out ?? path.join(path.resolve(opts.dataDir, "render", content.content_id), "thumbnail.png");
     fs.mkdirSync(path.dirname(outFile), { recursive: true });
 
     await renderViralThumbnail(
       {
-        character: characters[charName],
+        character: charName && characters[charName] ? characters[charName] : null,
         expression: opts.expression,
         environment: firstScene?.environment,
         background: firstScene?.background,

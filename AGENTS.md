@@ -81,33 +81,47 @@ list.
    "adaptive creative director" idea from `src/render/genre.ts` applied to
    the script itself, not just the color grade):
    - A mystery/urban-legend/true-story topic uses the existing structure:
-     hook -> unresolved mystery beats (dialogue + drawn `"cutaway"` evidence
-     shots) -> a fact-or-legend reveal near the end.
+     hook -> unresolved mystery beats (mostly narrated over drawn
+     `"cutaway"` evidence shots, with the host character dropping in to
+     react) -> a fact-or-legend reveal near the end, delivered by the
+     character.
    - A straightforward informational/tips topic (how something works, a
      practical warning, a "here's what actually happens" explainer) doesn't
      need an invented mystery plot bolted onto it - use a simpler hook ->
      explain the real mechanism/facts, one clear point per scene -> 2-4
      concrete actionable tips or takeaways -> a CTA structure instead. It's
-     still delivered through the channel's host character(s) with the same
-     comic visual style, hook discipline, and SEO/thumbnail rules - it just
+     still delivered with the same host character and the same comic
+     visual style, hook discipline, and SEO/thumbnail rules - it just
      doesn't force a fictional mystery narrative where there isn't one.
    Never force either structure onto a topic that doesn't fit it - a forced
    "mystery" framing around a plain how-to topic reads as padding, and a
    flat explainer tone on a genuine urban-legend story wastes the hook.
 
-   **Write using the channel's existing characters** as hosts/narrators
-   (add a new one with `add-character` only if the content truly needs it).
+   **The on-screen character is a supplementary host, not the main visual
+   carrier.** Write using the channel's existing character(s) (add a new
+   one with `add-character` only if the content truly needs it) - but
+   illustration/cutaway shots must be the *majority* of the runtime (see
+   the required ratio below, now 50%+), not the character standing in
+   front of a backdrop talking. Think of the character's role the way a
+   real documentary/mystery-video host works: it opens the hook, drops in
+   between evidence shots to react or bridge to the next beat ("Tapi itu
+   belum semuanya..."), and lands the closing reveal - it does not narrate
+   the whole story itself scene after scene. If a scene's job is simply to
+   state a fact or show evidence, make it a `"narrator"`-voiced `"cutaway"`
+   scene instead of a character line; save the character for the moments
+   that are genuinely about *reacting* to or *framing* the story.
    Avoid repeating the same plot/explainer shape episode after episode.
-   Vary the scene *structure*
-   itself, not just the topic: don't write every scene as "character A says a
-   line, character B replies" — alternate with a scene that's mostly one
-   character reacting physically to something, a scene where characters
-   disagree or tease each other before agreeing, a scene with a small
-   mistake/surprise/misunderstanding that gets resolved, a quiet
-   one-character beat, and a shared celebration near the end. A story that's
-   just evenly-paced back-and-forth dialogue reads as flat no matter how
-   polished the animation is — the renderer can only dramatize what the
-   script actually gives it structural variety to work with.
+   Vary the scene *structure* itself, not just the topic: don't write every
+   scene as "character says a line" back to back - alternate character
+   beats (a reaction, a direct address to the viewer, a physical
+   `"interaction"`) with cutaways that vary *which kind* of illustration
+   they show (see the cutaway-kind list below), so the episode reads as
+   varied footage cut together with a host guiding it, not a slideshow of
+   either talking heads or illustrations alone. A script that's just
+   evenly-paced narration/dialogue over near-identical visuals reads as
+   flat no matter how polished the animation is — the renderer can only
+   dramatize what the script actually gives it structural variety to work
+   with.
 2. **Plan the location flow before writing any dialogue.** Decide, as a short
    written outline (2-4 lines, not the full script yet), which places the
    story will use, in what order, and *why* the story moves from one to the
@@ -150,7 +164,43 @@ list.
    narratively justified, so a clean report is not a substitute for actually
    writing the location outline above; read it as a sanity check, not
    approval.
-3. **Write an explicit hook first, before the rest of the script.** The first
+3. **Storyboard every scene's shot before writing dialogue - act as the
+   senior film director here, not just the writer.** This is what actually
+   fixes "feels stiff/flat, not like a film" - a script with good writing
+   but every scene left to render as a plain medium shot reads as a
+   slideshow with narration over it, no matter how good the lines are. For
+   each scene, explicitly decide a `"cameraAngle"` (the shot/framing
+   choice - distinct from `"cameraMovement"`, which is the zoom/pan *within*
+   that framing) from this list, matching the scene's actual emotional
+   beat, the way a real shot list would:
+   - `"wide"` - establishing/orienting; the environment reads as a real
+     place. Almost always scene 1's opening shot, and anywhere the story
+     needs to re-establish a new location.
+   - `"medium"` - the neutral default; use it for plain informational
+     beats, not as the shot for every scene.
+   - `"closeup"` - pushed in tight, cropped toward chest/face - a
+     reaction/emotional beat (the character registering shock, dawning
+     realization, a quiet vulnerable line), not a generic "important" line.
+   - `"lowAngle"` - bigger, framed as if shot from below - reserved for a
+     genuine triumphant/heroic/energetic high point (pairs naturally with
+     `"interaction": "together"` or `"jump"`), never a default.
+   - `"dutchTilt"` - a tilted, off-kilter frame - a startled/unsettling/
+     wrong beat (a `"surprised"` line, a creepy reveal), used sparingly so
+     it still reads as deliberate when it lands.
+   - `"sideLeft"` / `"sideRight"` - the camera turned to the subject's
+     side instead of dead-on front - use these to break up a run of
+     front-facing shots, especially across a back-and-forth exchange, so
+     consecutive character scenes don't all read as the same flat angle.
+   Vary the sequence across the script the way a real edit would: don't
+   default to `"medium"` scene after scene, don't repeat the same angle on
+   consecutive character scenes, and match the choice to what's actually
+   happening emotionally in that scene rather than picking arbitrarily.
+   Leaving `"cameraAngle"` unset falls back to an automatic alternation
+   (`pickShot` in `Scene.tsx`) - fine for a quick draft, but a deliberately
+   authored storyboard reads noticeably more like directed footage than the
+   automatic fallback, so set it explicitly on every character (`"dialogue"`)
+   scene for a real production.
+4. **Write an explicit hook first, before the rest of the script.** The first
    line spoken (scene 1, first `lines` entry) must grab attention in the first
    2-4 seconds — no slow "once upon a time" preamble. Use one of these
    patterns, whichever fits the story:
@@ -163,12 +213,14 @@ list.
      and why it matters, in one short sentence.
    - **Visual payoff teased in dialogue**: hint at something surprising that
      resolves later ("Ada satu cara ajaib buat nyelametin bunga ini...").
-   Write this hook line down explicitly before drafting the rest of scene 1,
-   and make sure the very first thing rendered (character expression + first
-   line) matches it — e.g. pair it with `"expression": "surprised"` or
-   `"curious"`, not `"neutral"`. Never let the hook misrepresent what actually
-   happens later in the story (that's a thumbnail/title problem too — see
-   step 5).
+   Write this hook line down explicitly before drafting the rest of scene 1.
+   The opening line can be the character's (reacting in character, with a
+   matching `"expression": "surprised"`/`"curious"`) or a `"narrator"` line
+   over a striking opening cutaway - pick whichever lands harder for this
+   story, but make sure whatever's actually rendered first (character
+   expression, or the opening cutaway's kind) matches the hook's tone. Never
+   let the hook misrepresent what actually happens later in the story
+   (that's a thumbnail/title problem too — see step 5).
 
    **Never open with "Tunggu dulu..." (or any fixed phrase) again and
    again.** If you've opened recent scripts this way, that's a crutch, not a
@@ -181,15 +233,13 @@ list.
    - Straight into the event: "Jam ini berhenti sepuluh tahun lalu." (no
      framing device at all, just the fact, present tense)
    - A number/stat/timestamp: "Jam tiga pagi. Lampu ini menyala sendiri."
-   - Someone else's line, not the narrator's: open on a character's shocked
-     reaction line instead of narration.
    - A flat, ominous statement: "Tidak ada yang percaya cerita ini. Sampai
      malam itu."
    - A direct address that isn't "tunggu": "Kalau kamu dengar ini, itu
      artinya sudah terlambat."
    Treat "tunggu dulu" as reserved for the rare moment it's genuinely the
    strongest fit, not a default.
-4. **Write the script as JSON** matching this shape and save it to
+5. **Write the script as JSON** matching this shape and save it to
    `data/scripts/<slug>.json`:
    ```json
    {
@@ -197,14 +247,15 @@ list.
        {
          "sceneNumber": 1,
          "environment": "short scene-setting label, shown as on-screen text",
+         "cameraAngle": "the storyboard shot choice for a dialogue scene - wide|medium|closeup|lowAngle|dutchTilt|sideLeft|sideRight, see the storyboard step above",
          "cameraMovement": "one of: zoom in, zoom out, pan left, pan right, none",
          "lighting": "one of: soft, golden, night, bright, stormy (picks the background gradient)",
          "interaction": "optional: point|together|jump - a physical beat for this scene, see below",
-         "shotType": "optional: dialogue (default) or cutaway - a full-bleed 'evidence' shot, see below",
+         "shotType": "optional: dialogue (default, character on screen) or cutaway - a full-bleed illustration shot, see below",
          "realPhotoQuery": "optional, cutaway scenes only, for stating a verified real fact (not story evidence): English search phrase for a real no-license photo, see below",
          "lines": [
            { "speaker": "narrator", "text": "..." },
-           { "speaker": "BIMO", "text": "...", "expression": "happy|curious|surprised|neutral" }
+           { "speaker": "KOBI", "text": "...", "expression": "happy|curious|surprised|neutral" }
          ]
        }
      ]
@@ -213,62 +264,48 @@ list.
    `speaker` must be `"narrator"` or an exact existing `character_name`. Each
    line becomes one TTS call, so keep lines short and natural.
 
-   **Give scenes real physical interaction, not just talking heads.** A
-   character who isn't the current speaker already leans in and reacts while
-   the other one talks (no script changes needed for that - it's automatic).
-   On top of that, set the scene-level `"interaction"` field whenever the
+   **Give the character's scenes real physical interaction, not just a
+   talking head.** Set the scene-level `"interaction"` field whenever the
    moment calls for it:
-   - `"point"` - the active speaker gestures at something exciting (works
-     well alongside a `"curious"`/`"surprised"` line about something just
-     noticed, e.g. the thing the concept illustration is showing).
-   - `"together"` - every character on screen throws their arms up in one
-     synced cheer; save this for a real shared payoff (the resolution, the
-     "we figured it out!" beat), not every happy line, or it stops reading
-     as special.
-   - `"jump"` - the active speaker bounces with extra energy; good for a
-     burst of excitement that doesn't need the whole-group cheer of
-     `"together"`.
-   Don't set `"interaction"` on every scene - like camera movement, it should
-   punctuate specific beats, not run constantly. A script with 2-4
-   interaction beats spread across it (not back-to-back) reads far livelier
-   than one with none, and far better than one where every single scene has
-   one.
+   - `"point"` - the character gestures at something exciting (works well
+     alongside a `"curious"`/`"surprised"` line about something just
+     noticed).
+   - `"together"` / `"jump"` - a shared celebration or a burst of energy;
+     save these for a real payoff (the reveal, a "figured it out!" beat),
+     not every happy line, or they stop reading as special.
+   Spread 2-4 interaction beats across the character's scenes (not every
+   one), the same way camera movement should vary rather than repeat.
 
-   **Use `"shotType": "cutaway"` liberally - this is what fixes "poor
-   footage, boring to watch".** Every `"dialogue"` scene (the default) is
-   the same composition: two characters standing in front of a backdrop.
-   However good the camera work, a video made of nothing but that
-   composition reads as a slideshow of talking heads, not rich footage -
-   compare any real mystery/documentary-style video (e.g. varied
-   photos/maps/objects/locations cut between the narration) to see the gap.
-   A `"cutaway"` scene instead renders a full-bleed "evidence" shot - an old
-   photo, a newspaper clipping, a handwritten note/diary page, a map, a
-   clock, a phone/radio, a crowd of witnesses, an abandoned house, a forest
-   path, a mirror, or (if nothing specific fits) a generic atmospheric
-   spotlight shot - picked automatically from the scene's environment/
-   background/dialogue text (see
+   **Use `"shotType": "cutaway"` for the *majority* of the script - this is
+   what fixes "poor footage, boring to watch".** A `"dialogue"` scene (the
+   character on screen) is the same composition every time: one figure in
+   front of a backdrop. A `"cutaway"` scene instead renders a full-bleed
+   illustration shot - an old photo, a newspaper clipping, a handwritten
+   note/diary page, a map, a clock, a phone/radio, a crowd of witnesses, an
+   abandoned house, a forest path, a mirror, or (if nothing specific fits)
+   a generic atmospheric spotlight shot - picked automatically from the
+   scene's environment/background/dialogue text (see
    `src/render/remotion/illustrations/cutaway-keywords.ts` for the exact
-   keywords each kind matches; phrase the scene's text to hit one when a
-   specific kind fits better than the generic fallback). A cutaway scene
-   still has `"lines"` (almost always a `"narrator"` line - the voice-over
-   talking *over* the shot, not a character inside it) and still shows
-   captions; it just has no character in front.
-   - **Required ratio**: roughly **1 cutaway scene for every 4-5 scenes**
-     (about 20%+ of the whole script), and never more than **3 dialogue
-     scenes in a row** without a cutaway breaking them up. `save-script` and
-     `produce` print an "Illustration coverage" report (see below) that
-     checks exactly this and warns if it's too low or too clumped - read it
-     and add/move cutaways before producing if it warns.
+   keywords each kind matches). A cutaway scene still has `"lines"` (almost
+   always a `"narrator"` line, the voice-over talking *over* the shot) and
+   still shows captions; it just has no character in front.
+   - **Required ratio**: cutaway scenes must be **at least half the
+     script** (50%+), and never more than **2 dialogue scenes in a row**
+     without a cutaway breaking them up - the character is a supplementary
+     host here, not the main visual carrier (see above). `save-script` and
+     `produce` print an "Illustration coverage" report that checks exactly
+     this and warns if it's too low or too clumped - read it and add/move
+     cutaways before producing if it warns.
+   - **Never let the same cutaway kind repeat on consecutive cutaway
+     scenes.** Deliberately phrase each scene's `environment`/`background`/
+     text to steer it toward a *different* kind than the last cutaway (a
+     map, then a clock, then a crowd - not map, map, map).
    - Reach for a cutaway at the moments a real investigative story would
      actually cut to the evidence: when a line describes something being
      found/seen/discovered, when the narrator references a specific place/
-     object/document, or right after a hook/reveal line, to let it land on
-     something other than a character's face.
-   - Don't overdo it either - a cutaway has no character reacting, so a
-     script that's cutaway-heavy loses the characters' presence. The
-     dialogue scenes (with their character interaction/expression beats) are
-     still the emotional core; cutaways punctuate them, they don't replace
-     them.
+     object/document, or right after a hook/reveal line - and reach for the
+     character for the moments that are genuinely about reacting to or
+     framing that evidence, not for stating it.
 
    **Use `"realPhotoQuery"` ONLY when the line is stating a real, verifiable
    fact - never for the in-story mystery/legend "evidence" beats.** This
@@ -321,12 +358,18 @@ list.
    no separate review step:
    - Does the opening hook (scene 1) actually grab attention in the first
      2-4 seconds, per the hook patterns above?
-   - Is there at least one `"shotType": "cutaway"` roughly every 4-5 scenes,
-     and never more than 3 dialogue scenes in a row (see above)?
+   - Does every `"dialogue"` scene have an explicit, deliberately-chosen
+     `"cameraAngle"` (not left to the automatic fallback), and does it
+     actually vary rather than defaulting to `"medium"` or repeating the
+     same angle on consecutive character scenes (see the storyboard step)?
+   - Is at least half the script `"shotType": "cutaway"`, never more than 2
+     dialogue scenes in a row, and does the cutaway *kind* actually vary
+     scene to scene (no two in a row landing on the same photo/newspaper/
+     map/clock/etc., see above)?
    - Does `cameraMovement` and `lighting` actually vary across the script,
      rather than the same value repeated scene after scene?
-   - Are 2-4 `"interaction"` beats spread across the script (for a 6+ scene
-     script), not zero and not on every scene?
+   - Are 2-4 `"interaction"` beats spread across the character's scenes,
+     not zero and not on every one?
    - Does every scene exist because it adds something (a new fact, a turn,
      a reveal) - no filler scenes that just restate the previous one?
    - Does the title/thumbnail caption accurately represent what the video
@@ -336,13 +379,13 @@ list.
    this pass misses, not a substitute for it. `save-script`/`produce` run
    three such automated checks right after saving (read and act on all
    three, not just the first that appears):
-   - **Illustration coverage** - cutaway ratio/spacing and topic-diagram
-     coverage (details above).
+   - **Illustration coverage** - cutaway ratio/spacing, per-scene cutaway-
+     kind list, and topic-diagram coverage (details above).
    - **Location flow check** - whether backdrop changes read as a planned
      flow or random jumping.
    - **Scene variety/pacing check** - repeated camera movement/lighting
-     runs and whether any interaction beats exist at all
-     (`src/render/sceneVarietyCheck.ts`).
+     runs and (once the script has any character scenes) whether any
+     interaction beats exist at all (`src/render/sceneVarietyCheck.ts`).
    None of these three guarantee good pacing or storytelling on their own -
    they catch the specific, mechanical repetition each one is named for.
    Treat a clean report as "no obvious mechanical problem found", not as
@@ -378,18 +421,20 @@ list.
 
    **Illustration coverage check.** Both `save-script` and `produce` (and so
    `publish`) print an "Illustration coverage" report right after the script
-   is saved. It now leads with the **footage-variety** signal that matters
-   most: the cutaway ratio and whether any run of dialogue scenes is too
-   long (see the required ratio above) - a warning here means the episode
-   will read as mostly talking heads and needs more/better-spaced
-   `"shotType": "cutaway"` scenes before producing. Underneath that, it
-   still lists each scene's matched backdrop (`scenery=`) and topic diagram
+   is saved. It leads with the **footage-variety** signal that matters
+   most: the cutaway ratio (now a 50%+ minimum) and whether any run of
+   dialogue scenes is too long (see the required ratio above) - a warning
+   here means the episode will read as mostly a talking character again and
+   needs more/better-spaced `"shotType": "cutaway"` scenes before producing.
+   Also check the per-scene `cutaway=` kind list for back-to-back repeats
+   (see above). Underneath that, it still lists each scene's matched
+   backdrop (`scenery=`) and topic diagram
    (`illustration=`, from
    `src/render/remotion/illustrations/concept-keywords.ts` - a small
    overlay diagram for concrete science/explainer topics, separate from
    cutaway shots and mostly relevant to that kind of episode, not a mystery/
    story one). Read the whole report before producing.
-5. **Generate 3-5 candidate viral titles, then a thumbnail caption, before
+6. **Generate 3-5 candidate viral titles, then a thumbnail caption, before
    saving anything.** This is the "viral generator" step — do it explicitly,
    don't skip straight to a generic title. For each candidate, apply one
    concrete high-CTR pattern:
@@ -409,8 +454,14 @@ list.
    "BUNGA AJAIB!?" or "KENAPA LAYU?") — this becomes `--thumbnail-text`. Pick
    which character should be featured (usually whoever has the most
    emotionally expressive moment) and an expression
-   (`happy|curious|surprised`) that matches the hook's tone.
-6. Write the rest of the SEO yourself from the story: a `--description` and
+   (`happy|curious|surprised`) that matches the hook's tone - or leave
+   `--thumbnail-character` unset to let it auto-pick the most frequent
+   speaker. If a particular episode genuinely has no character scenes at
+   all, omit both flags and `publish` falls back to an illustration-only
+   thumbnail (the episode's own cutaway art, scaled up, under the caption)
+   automatically - but that should be the exception, not the default, for
+   this channel.
+7. Write the rest of the SEO yourself from the story: a `--description` and
    comma-separated `--tags`. Include a handful of tags that match how someone
    would actually search for this exact topic (e.g. "how rainbows form",
    "why is the sky blue"), not just generic channel/genre tags. In the
@@ -421,7 +472,7 @@ list.
    YouTube, and tags/hashtags only ever support discovery — real watch time
    and retention (the hook, the pacing, the story itself) is what actually
    decides whether a Short gets pushed to more feeds, not metadata.
-7. **Run the whole rest of the pipeline in one command:**
+8. **Run the whole rest of the pipeline in one command:**
    ```
    npx tsx src/cli/index.ts publish \
      --type short|landscape --title "<winning title>" --topic "<slug>" \
@@ -471,7 +522,9 @@ list.
 
 ## Hard rules (do not bend these even if asked)
 
-- Main characters are never human.
+- The character is a supplementary host, not the main visual carrier -
+  cutaway/illustration scenes must stay the majority of every script (see
+  the required ratio above), never the reverse.
 - Never invent an "upload succeeded" or "scheduled on YouTube" result — only
   report what a CLI command actually returned.
 - Never call `upload` on content whose `production_status` isn't `ready` or

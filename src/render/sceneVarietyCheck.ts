@@ -58,8 +58,14 @@ export function runSceneVarietyCheck(script: Script): SceneVarietyCheckResult {
     lastLighting = lighting;
   }
 
+  // "interaction" (point/together/jump) is a physical beat for an on-screen
+  // character - meaningless on a character-less, narrator-only "full cerita
+  // dan ilustrasi" script (every scene "dialogue", i.e. has a character, is
+  // what actually needs this check; a 100%-cutaway script would otherwise
+  // always get a false "0 interaction beats" warning it can never fix).
+  const hasAnyCharacterScene = script.scenes.some((s) => s.shotType !== "cutaway");
   const interactionCount = script.scenes.filter((s) => s.interaction).length;
-  if (script.scenes.length >= 6 && interactionCount === 0) {
+  if (hasAnyCharacterScene && script.scenes.length >= 6 && interactionCount === 0) {
     warn = true;
     notes.push(
       "0 scenes use the \"interaction\" field (point/together/jump) across a 6+ scene script - every scene is just " +

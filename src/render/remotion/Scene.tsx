@@ -99,6 +99,11 @@ const INK = "#17110c";
 // framing, it never actually changes it.
 export type ShotType = "wide" | "medium" | "closeup" | "lowAngle" | "dutchTilt" | "sideLeft" | "sideRight";
 
+const SHOT_TYPES: readonly ShotType[] = ["wide", "medium", "closeup", "lowAngle", "dutchTilt", "sideLeft", "sideRight"];
+function isShotType(value: unknown): value is ShotType {
+  return typeof value === "string" && (SHOT_TYPES as readonly string[]).includes(value);
+}
+
 export interface ShotFraming {
   scale: number;
   translateY: number;
@@ -122,29 +127,34 @@ function shotFraming(shot: ShotType, vSeed: number): ShotFraming {
     // real place instead of a backdrop glimpsed only at the edges.
     case "wide":
       return { scale: 0.8, translateY: 0, rotateDeg: 0 };
-    // Pushed in tight and recentred higher in frame, cropping toward
-    // chest/face height - a reaction/beat shot, not the same medium shot
-    // every line gets.
+    // Pushed in HARD and recentred high in frame, cropping the legs (and
+    // often the lower torso) off the bottom edge entirely - this must read
+    // as an actual face/chest-filling close-up, not a slightly-bigger
+    // medium shot. The character row sits at ~90%+ of frame width even at
+    // baseline scale, so the earlier 1.3x/-70 delta barely changed the
+    // silhouette - this needs to be aggressive enough that it visibly
+    // crops, not just "a bit closer."
     case "closeup":
-      return { scale: 1.3, translateY: -70, rotateDeg: 0 };
-    // Bigger and framed slightly high, as if the camera is down low
+      return { scale: 2.2, translateY: -230, rotateDeg: 0 };
+    // Bigger and framed noticeably high, as if the camera is down low
     // looking up - reserved for a triumphant/energetic beat (a shared
     // "together" cheer, an excited "jump"), so it reads as a deliberate
-    // high point rather than just another push-in.
+    // high point rather than just another push-in. Distinct in scale from
+    // both "medium" and "closeup", not squeezed between them.
     case "lowAngle":
-      return { scale: 1.22, translateY: -15, rotateDeg: 0 };
+      return { scale: 1.6, translateY: -70, rotateDeg: 0 };
     // A small, seeded tilt (direction/magnitude varies by scene, never
     // random each render) for a startled/surprised beat - the one angle
     // here that isn't just scale/position, a genuine off-kilter frame.
     case "dutchTilt":
-      return { scale: 1.1, translateY: 0, rotateDeg: (vSeed - 0.5) * 10 };
+      return { scale: 1.35, translateY: -30, rotateDeg: (vSeed - 0.5) * 10 };
     // The camera as if it had actually walked around to the subject's
     // left: framed off-center (rule of thirds) and turned in 3D via
     // rotateY, instead of the same dead-on front view every shot.
     case "sideLeft":
-      return { scale: 1.1, translateY: -20, rotateDeg: 0, translateX: 95, rotateY3d: -15 };
+      return { scale: 1.3, translateY: -40, rotateDeg: 0, translateX: 120, rotateY3d: -22 };
     case "sideRight":
-      return { scale: 1.1, translateY: -20, rotateDeg: 0, translateX: -95, rotateY3d: 15 };
+      return { scale: 1.3, translateY: -40, rotateDeg: 0, translateX: -120, rotateY3d: 22 };
     case "medium":
     default:
       return { scale: 1, translateY: 0, rotateDeg: 0 };
@@ -159,7 +169,18 @@ function shotFraming(shot: ShotType, vSeed: number): ShotFraming {
 // reshuffling) across four ordinary angles - medium, closeup/wide, and a
 // left- or right-turned shot - so scenes don't all read as the same
 // dead-center front view with only zoom/pan varying.
-function pickShot(sceneNumber: number, speakerCount: number, interaction: string | undefined, hasEmphasis: boolean): ShotType {
+function pickShot(
+  sceneNumber: number,
+  speakerCount: number,
+  interaction: string | undefined,
+  hasEmphasis: boolean,
+  directedShot?: string
+): ShotType {
+  // An explicit, hand-authored shot (the script's own storyboard - see
+  // AGENTS.md) always wins over the automatic heuristic below: a real
+  // director's deliberate choice for this exact beat beats a seeded
+  // alternation that has no idea what the scene is actually about.
+  if (isShotType(directedShot)) return directedShot;
   if (sceneNumber === 1) return "wide";
   if (interaction === "together" || interaction === "jump") return "lowAngle";
   if (hasEmphasis) return "dutchTilt";
@@ -334,7 +355,7 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters, continuingSpeak
   // above. Constant for the whole scene; the per-frame zoom/pan above still
   // animates within it.
   const shot = shotFraming(
-    pickShot(scene.sceneNumber, speakerNames.length, scene.interaction, sceneHasEmphasis),
+    pickShot(scene.sceneNumber, speakerNames.length, scene.interaction, sceneHasEmphasis, scene.cameraAngle),
     vSeed
   );
   // The background art is painted edge-to-edge with zero overscan margin

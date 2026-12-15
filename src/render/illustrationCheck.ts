@@ -16,8 +16,13 @@ export interface SceneIllustrationReport {
 // complaint this check exists to catch - regardless of whether any concept
 // diagram matched. A healthy episode spaces real cutaway ("evidence") shots
 // through its runtime instead of front- or back-loading them.
-const MIN_CUTAWAY_RATIO = 0.2;
-const MAX_CONSECUTIVE_DIALOGUE = 3;
+// The character is a supplementary host/narrator now, not the main visual
+// carrier - illustration/cutaway shots must be the majority of the runtime,
+// with the character dropping in to react, bridge, or land the reveal, not
+// carrying long dialogue stretches on its own. Raised from the earlier
+// 20%/3-in-a-row minimums for exactly that reason.
+const MIN_CUTAWAY_RATIO = 0.5;
+const MAX_CONSECUTIVE_DIALOGUE = 2;
 
 export interface IllustrationCheckResult {
   status: "ok" | "warning";
