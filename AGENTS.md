@@ -575,3 +575,9 @@ list.
   or produced in error. If you believe a previous upload should not be public,
   STOP and report it in the production summary instead; only the human owner
   decides whether to remove it.
+
+## One production, one content_id -- never call save-script twice
+
+Each production run (scheduled or manual) must create exactly ONE content row via `save-script` and then carry that same `content_id` through every remaining step (`produce`, `schedule`, `upload`/`publish`). A real incident: an agent ran `save-script` a second time mid-run for the same episode after noticing an issue with its own draft, creating a second, divergent content_id -- the first row stalled unfinished, the second uploaded with different (and wrong) thumbnail/metadata than what was planned.
+
+If something about the script or plan needs to change after `save-script` has already been called once in this run: edit the existing content in place (re-run `produce` on the SAME content_id, or use the data file directly) rather than calling `save-script` again. Calling `save-script` a second time in the same run is only correct when you are deliberately abandoning the first content_id -- and if you do that, you must also delete or explicitly mark the abandoned row so it does not linger as an incomplete duplicate.

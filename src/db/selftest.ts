@@ -46,12 +46,12 @@ function makeReadyContent(type: "landscape" | "short") {
   return c;
 }
 
-const l1 = scheduleContent(makeReadyContent("landscape"));
-const s1 = scheduleContent(makeReadyContent("short"));
-const s2 = scheduleContent(makeReadyContent("short"));
-const s3 = scheduleContent(makeReadyContent("short"));
-const l2 = scheduleContent(makeReadyContent("landscape")); // should spill to next day
-const s4 = scheduleContent(makeReadyContent("short")); // should spill to next day
+const l1 = await scheduleContent(makeReadyContent("landscape"));
+const s1 = await scheduleContent(makeReadyContent("short"));
+const s2 = await scheduleContent(makeReadyContent("short"));
+const s3 = await scheduleContent(makeReadyContent("short"));
+const l2 = await scheduleContent(makeReadyContent("landscape")); // should spill to next day
+const s4 = await scheduleContent(makeReadyContent("short")); // should spill to next day
 
 assert(l1.scheduled_date === s1.scheduled_date, "landscape/short share first day");
 assert(l2.scheduled_date !== l1.scheduled_date, "2nd landscape must spill to a new day");

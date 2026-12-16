@@ -1,5 +1,6 @@
 import { getDb } from "./db.js";
 import { countScheduledOnDate, getChannel, getScheduleForContent, insertSchedule, logHistory } from "./repo.js";
+import { fetchYoutubeDateCounts } from "../youtube/scheduleCheck.js";
 import type { ContentRecord, ScheduleRecord } from "./types.js";
 
 export const DAILY_QUOTA = {
@@ -78,7 +79,7 @@ export class SchedulingError extends Error {}
  * concurrent calls can never double-book the same slot (Rule: prevent
  * duplicate schedules; check the last schedule before creating a new one).
  */
-export function scheduleContent(content: ContentRecord): ScheduleRecord {
+export async function scheduleContent(content: ContentRecord): Promise<ScheduleRecord> {
   if (content.production_status !== "ready") {
     throw new SchedulingError(
       `content ${content.content_id} is not ready to schedule (status: ${content.production_status})`
@@ -103,19 +104,38 @@ export function scheduleContent(content: ContentRecord): ScheduleRecord {
   const times = content.content_type === "landscape" ? LANDSCAPE_TIMES : SHORT_TIMES;
   const quota = content.content_type === "landscape" ? DAILY_QUOTA.landscape : DAILY_QUOTA.short;
 
+  // Safety net: the local schedules table can drift from reality (e.g. a
+  // duplicate production run that only partially completed locally but
+  // still uploaded), so also ask YouTube directly how many videos are
+  // already published/scheduled per day. A failure here must not block
+  // scheduling -- it falls back to the local-only count.
+  let youtubeCounts: Awaited<ReturnType<typeof fetchYoutubeDateCounts>> = {};
+  try {
+    youtubeCounts = await fetchYoutubeDateCounts(channel.timezone);
+  } catch (err) {
+    logHistory({
+      channel_id: channel.channel_id,
+      content_id: content.content_id,
+      event: "youtube_schedule_check_failed",
+      detail: String((err as Error).message ?? err),
+    });
+  }
+
   const run = db.transaction(() => {
     let date = todayInTimezone(channel.timezone);
-    let used = countScheduledOnDate(channel.channel_id, date, content.content_type);
+    let localUsed = countScheduledOnDate(channel.channel_id, date, content.content_type);
     let guard = 0;
+    let used = Math.max(localUsed, youtubeCounts[date]?.[content.content_type] ?? 0);
     while (used >= quota) {
       date = addDays(date, 1);
-      used = countScheduledOnDate(channel.channel_id, date, content.content_type);
+      localUsed = countScheduledOnDate(channel.channel_id, date, content.content_type);
+      used = Math.max(localUsed, youtubeCounts[date]?.[content.content_type] ?? 0);
       guard += 1;
       if (guard > 3650) {
         throw new SchedulingError("could not find a free slot within 10 years - aborting");
       }
     }
-    const time = times[used];
+    const time = times[localUsed];
     const schedule = insertSchedule({
       content_id: content.content_id,
       content_type: content.content_type,

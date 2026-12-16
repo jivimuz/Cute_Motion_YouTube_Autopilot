@@ -466,14 +466,14 @@ program
 program
   .command("schedule")
   .requiredOption("--content-id <id>")
-  .action((opts) => {
+  .action(async (opts) => {
     const content = getContent(opts.contentId);
     if (!content) {
       console.error(`content not found: ${opts.contentId}`);
       process.exit(1);
     }
     try {
-      const schedule = scheduleContent(content);
+      const schedule = await scheduleContent(content);
       console.log(JSON.stringify(schedule, null, 2));
     } catch (err) {
       console.error(String((err as Error).message));
@@ -711,7 +711,7 @@ program
 
     console.log("\n=== 3/4 schedule ===");
     content = getContent(content.content_id)!;
-    const schedule = scheduleContent(content);
+    const schedule = await scheduleContent(content);
     console.log(JSON.stringify(schedule, null, 2));
 
     console.log("\n=== 4/4 upload ===");
@@ -737,6 +737,14 @@ program
         dataDir: opts.dataDir,
       });
       console.log(JSON.stringify(result, null, 2));
+    const renderDir = path.resolve(opts.dataDir, "render", content.content_id);
+    const audioDir = path.resolve(opts.dataDir, "audio", content.content_id);
+    for (const dir of [renderDir, audioDir]) {
+      if (fs.existsSync(dir)) {
+        fs.rmSync(dir, { recursive: true, force: true });
+        console.log(`  cleaned up local output: ${dir}`);
+      }
+    }
     }
 
     console.log("\n=== final report ===");
