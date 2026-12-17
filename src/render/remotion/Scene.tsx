@@ -409,13 +409,36 @@ export const Scene: React.FC<SceneProps> = ({ scene, characters, continuingSpeak
   // doesn't isolate a large filtered layer cleanly, so it was dropped
   // rather than ship a quality regression for a subtle effect.)
   const isClimax = sceneHasEmphasis || scene.interaction === "together";
-  const cameraProgress = isClimax ? holdProgress(progress, genre.holdMul) : progress;
-  const vSeed = seedFromNumber(scene.sceneNumber);
-  // The director's framing choice for this scene - see pickShot/shotFraming
-  // above. Constant for the whole scene; the per-frame zoom/pan above still
-  // animates within it.
+
+  // Keep any one camera angle on screen for at most ~2s. A scene whose
+  // narration runs longer than that gets re-cut into beats instead of
+  // holding one framing (and one continuous zoom) for the whole line -
+  // that read as a static slideshow rather than a directed video. Climax
+  // beats are the deliberate exception: the slow push-and-hold across the
+  // *whole* scene is the dramatic point there, so they keep one shot.
+  const MAX_SHOT_HOLD_MS = 2000;
+  const beatCount = isClimax ? 1 : Math.max(1, Math.ceil(sceneDurationMs / MAX_SHOT_HOLD_MS));
+  const beatDurationMs = sceneDurationMs / beatCount;
+  const beatIndex = Math.min(beatCount - 1, Math.floor(relativeMs / beatDurationMs));
+  const beatRelativeMs = relativeMs - beatIndex * beatDurationMs;
+  const beatProgress = Math.min(1, beatDurationMs > 0 ? beatRelativeMs / beatDurationMs : 1);
+
+  const cameraProgress = isClimax ? holdProgress(progress, genre.holdMul) : beatProgress;
+  const vSeed = seedFromNumber(scene.sceneNumber * 97 + beatIndex * 13 + 1);
+  // The director's framing choice for this scene (script storyboard, see
+  // pickShot/shotFraming above) always wins for the scene's first beat. A
+  // scene only gets re-cut into further beats once it is long enough to
+  // need it, and those later beats fall back to the seeded auto-picker -
+  // keyed off the beat index too - so the shot genuinely changes instead
+  // of repeating the same angle for the whole scene.
   const shot = shotFraming(
-    pickShot(scene.sceneNumber, speakerNames.length, scene.interaction, sceneHasEmphasis, scene.cameraAngle),
+    pickShot(
+      scene.sceneNumber * 10 + beatIndex,
+      speakerNames.length,
+      scene.interaction,
+      sceneHasEmphasis,
+      beatIndex === 0 ? scene.cameraAngle : undefined
+    ),
     vSeed
   );
   // The background art is painted edge-to-edge with zero overscan margin

@@ -134,16 +134,29 @@ function hasKeyword(lowerText: string, keyword: string): boolean {
   return lowerText.includes(keyword.toLowerCase());
 }
 
-export function detectGenre(niche: string | undefined): GenreKey {
-  const lower = (niche ?? "").toLowerCase();
+export function detectGenre(seed: string | undefined): GenreKey {
+  const lower = (seed ?? "").toLowerCase();
+  // Earliest keyword match wins, not first-genre-in-object-order -- this lets
+  // a per-episode topic (passed first by callers, ahead of the channel's
+  // static niche) override the channel's default genre, so videos do not
+  // all get the same color grade/pacing just because the channel niche
+  // never changes.
+  let bestGenre: GenreKey = "default";
+  let bestIndex = Infinity;
   for (const [genre, keywords] of Object.entries(GENRE_KEYWORDS) as [Exclude<GenreKey, "default">, string[]][]) {
-    if (keywords.some((k) => hasKeyword(lower, k))) return genre;
+    for (const k of keywords) {
+      const idx = lower.indexOf(k.toLowerCase());
+      if (idx !== -1 && idx < bestIndex) {
+        bestIndex = idx;
+        bestGenre = genre;
+      }
+    }
   }
-  return "default";
+  return bestGenre;
 }
 
-export function pickGenre(niche: string | undefined): GenrePreset {
-  return PRESETS[detectGenre(niche)];
+export function pickGenre(seed: string | undefined): GenrePreset {
+  return PRESETS[detectGenre(seed)];
 }
 
 export function allGenres(): GenrePreset[] {

@@ -329,7 +329,7 @@ async function runProduce(contentId: string, opts: ProduceOptions) {
   console.log("STEP 5/6 - rendering animation...");
   const characters = loadCharacterVisuals(channel.channel_id);
   const silentVideo = path.join(outDir, "video_silent.mp4");
-  await renderSilentVideo(timeline, characters, silentVideo, content.content_type, channel.niche);
+  await renderSilentVideo(timeline, characters, silentVideo, content.content_type, `${content.topic} ${channel.niche}`);
   updateContent(content.content_id, { production_status: "rendered" });
   console.log(`  silent render done: ${silentVideo}`);
 
@@ -363,7 +363,7 @@ async function runProduce(contentId: string, opts: ProduceOptions) {
     );
   } else {
     const midpointMs = script.scenes.length > 1 ? timeline.scenes[Math.floor(timeline.scenes.length / 2)].startMs + 200 : 200;
-    await renderThumbnail(timeline, characters, midpointMs, thumbnail, content.content_type, channel.niche);
+    await renderThumbnail(timeline, characters, midpointMs, thumbnail, content.content_type, `${content.topic} ${channel.niche}`);
     console.log(`  plain mid-scene thumbnail (pass --thumbnail-text for a CTR-oriented one): ${thumbnail}`);
   }
 
